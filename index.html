@@ -238,8 +238,8 @@ function rotatePlan(degrees){
  const active=layouts.find(layout=>layout.id===activeLayoutId);
  if(active)furniture=JSON.parse(JSON.stringify(active.items||[]));
  points=points.map(p=>clockwise?{x:oldH-p.y,y:p.x}:{x:p.y,y:oldW-p.x});
- selectedFurniture=null;dragFurniture=null;
- originalImageUrl=null;preCropState=null;document.querySelector('#undoCrop').disabled=true;
+ selectedFurniture=null;dragFurniture=null;setCropMode(false);
+ originalImageUrl=dataUrl;preCropState=null;document.querySelector('#undoCrop').disabled=true;
  plan.onload=()=>{
   plan.style.display='block';empty.classList.add('hidden');
   updateDrawing();renderCalibrationMarkers();renderFurniture();persistLayouts();
