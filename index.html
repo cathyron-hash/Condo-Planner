@@ -48,7 +48,7 @@ hr{border:0;border-top:1px solid #eceae4;margin:16px 0}.field{display:flex;flex-
 <section class="workspace">
 <div class="toolbar">
 <label class="filelabel primary" for="file">Import floor plan</label><input id="file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
-<button id="zoomOut" disabled>−</button><button id="zoomIn" disabled>＋</button><button id="fit" disabled>Fit plan</button><button id="reset" disabled>Reset view</button><button id="crop" disabled>Crop plan</button><button id="undoCrop" disabled>Undo crop</button><button id="toggleControls" aria-expanded="true">Hide controls</button><span id="cropHint"></span>
+<button id="zoomOut" disabled>−</button><button id="zoomIn" disabled>＋</button><button id="fit" disabled>Fit plan</button><button id="rotateLeft" disabled title="Rotate floor plan 90 degrees counterclockwise">↶ 90°</button><button id="rotateRight" disabled title="Rotate floor plan 90 degrees clockwise">↷ 90°</button><button id="reset" disabled>Reset view</button><button id="crop" disabled>Crop plan</button><button id="undoCrop" disabled>Undo crop</button><button id="toggleControls" aria-expanded="true">Hide controls</button><span id="cropHint"></span>
 </div>
 <div class="stage-wrap" id="stageWrap"><div id="stage">
 <div class="empty" id="empty"><div class="symbol">⌂</div><strong>Your condo starts here</strong>Import a clear image of the Plan C floor plan to begin. You can move around it and calibrate its scale.</div>
@@ -195,7 +195,7 @@ document.querySelector('#itemWidth').addEventListener('change',e=>updateItemDime
 function updateDrawing(){if(!plan.naturalWidth)return;calibrationLayer.setAttribute('width',plan.naturalWidth);calibrationLayer.setAttribute('height',plan.naturalHeight);calibrationLayer.setAttribute('viewBox','0 0 '+plan.naturalWidth+' '+plan.naturalHeight);calibrationLayer.style.position='absolute';calibrationLayer.style.left='0';calibrationLayer.style.top='0';calibrationLayer.style.width=plan.naturalWidth+'px';calibrationLayer.style.height=plan.naturalHeight+'px';calibrationLayer.style.display='block';furnitureLayer.setAttribute('width',plan.naturalWidth);furnitureLayer.setAttribute('height',plan.naturalHeight);furnitureLayer.setAttribute('viewBox','0 0 '+plan.naturalWidth+' '+plan.naturalHeight);furnitureLayer.style.position='absolute';furnitureLayer.style.left='0';furnitureLayer.style.top='0';furnitureLayer.style.zIndex='3';furnitureLayer.style.width=plan.naturalWidth+'px';furnitureLayer.style.height=plan.naturalHeight+'px';furnitureLayer.style.display='block';furnitureLayer.style.visibility='visible';furnitureLayer.style.transform='translate('+tx+'px,'+ty+'px) scale('+scale+')';}
 const cropSelection=document.querySelector('#cropSelection');
 const file=document.querySelector('#file'),plan=document.querySelector('#plan'),stage=document.querySelector('#stage'),empty=document.querySelector('#empty'),wrap=document.querySelector('#stageWrap'),status=document.querySelector('#viewStatus');
-const controls=['zoomOut','zoomIn','fit','reset','calibrate'].map(id=>document.getElementById(id));
+const controls=['zoomOut','zoomIn','fit','rotateLeft','rotateRight','reset','calibrate'].map(id=>document.getElementById(id));
 let scale=1,tx=0,ty=0,drag=null,calMode=false,points=[],savedScale=null,objectUrl=null;
 function update(){const transform='translate('+tx+'px,'+ty+'px) scale('+scale+')';plan.style.transform=transform;calibrationLayer.style.transform=transform;furnitureLayer.style.transform=transform;status.textContent='Plan fixed in workspace'+(savedScale?' · Scale calibrated':'');}
 function enable(){controls.forEach(x=>x.disabled=false);document.querySelector('#crop').disabled=false}
@@ -216,6 +216,45 @@ function finishCrop(){
 document.querySelector('#crop').addEventListener('click',()=>{if(cropMode){setCropMode(false);return;}if(!plan.naturalWidth)return;setCropMode(true);});
 document.querySelector('#undoCrop').addEventListener('click',()=>{if(!preCropState||!originalImageUrl)return;layouts=JSON.parse(JSON.stringify(preCropState.layouts));furniture=JSON.parse(JSON.stringify(preCropState.furniture));savedScale=preCropState.savedScale;activeLayoutId=preCropState.activeLayoutId;plan.onload=()=>{points=[];renderCalibrationMarkers();renderLayoutControls();updateDrawing();renderFurniture();persistLayouts();try{localStorage.setItem('condoPlannerScale',JSON.stringify({w:plan.naturalWidth,h:plan.naturalHeight,feetPerPixel:savedScale}))}catch(e){}document.querySelector('#undoCrop').disabled=true;preCropState=null;originalImageUrl=null;fit();};try{localStorage.removeItem('condoPlannerCrop')}catch(e){}plan.src=originalImageUrl;});
 function fit(){if(!plan.naturalWidth)return;const r=wrap.getBoundingClientRect();scale=Math.min((r.width-32)/plan.naturalWidth,(r.height-32)/plan.naturalHeight);tx=(r.width-plan.naturalWidth*scale)/2;ty=(r.height-plan.naturalHeight*scale)/2;update()}
+function rotatePlan(degrees){
+ if(!plan.naturalWidth)return;
+ const oldW=plan.naturalWidth,oldH=plan.naturalHeight,clockwise=degrees===90;
+ const canvas=document.createElement('canvas');canvas.width=oldH;canvas.height=oldW;
+ const ctx=canvas.getContext('2d');
+ if(clockwise){ctx.translate(oldH,0);ctx.rotate(Math.PI/2);}else{ctx.translate(0,oldW);ctx.rotate(-Math.PI/2);}
+ ctx.drawImage(plan,0,0);
+ const dataUrl=canvas.toDataURL('image/png');
+ const rotateItems=(items,feet)=>{
+  return (items||[]).map(item=>{
+   const t=furnitureTypes[item.type];if(!t)return item;
+   const w=feet?(Number(item.widthFt||t.widthFt)/feet):t.w;
+   const h=feet?(Number(item.depthFt||t.depthFt)/feet):t.h;
+   const cx=item.x+w/2,cy=item.y+h/2;
+   const nx=clockwise?oldH-cy:cy,ny=clockwise?cx:oldW-cx;
+   return {...item,x:nx-w/2,y:ny-h/2,rotation:((Number(item.rotation)||0)+degrees+360)%360};
+  });
+ };
+ layouts.forEach(layout=>{layout.items=rotateItems(layout.items,layout.feetPerPixel||savedScale);});
+ const active=layouts.find(layout=>layout.id===activeLayoutId);
+ if(active)furniture=JSON.parse(JSON.stringify(active.items||[]));
+ points=points.map(p=>clockwise?{x:oldH-p.y,y:p.x}:{x:p.y,y:oldW-p.x});
+ selectedFurniture=null;dragFurniture=null;
+ originalImageUrl=null;preCropState=null;document.querySelector('#undoCrop').disabled=true;
+ plan.onload=()=>{
+  plan.style.display='block';empty.classList.add('hidden');
+  updateDrawing();renderCalibrationMarkers();renderFurniture();persistLayouts();
+  try{
+   localStorage.setItem('condoPlannerScale',JSON.stringify({w:plan.naturalWidth,h:plan.naturalHeight,feetPerPixel:savedScale}));
+   localStorage.setItem('condoPlannerFurniture',JSON.stringify({w:plan.naturalWidth,h:plan.naturalHeight,items:furniture}));
+   const sourceFile=file.files&&file.files[0];
+   if(sourceFile)localStorage.setItem('condoPlannerCrop',JSON.stringify({fileName:sourceFile.name,fileSize:sourceFile.size,dataUrl}));
+  }catch(e){}
+  fit();document.querySelector('#layoutStatus').textContent='Floor plan rotated '+(clockwise?'clockwise':'counterclockwise')+'.';
+ };
+ plan.src=dataUrl;
+}
+document.querySelector('#rotateLeft').addEventListener('click',()=>rotatePlan(-90));
+document.querySelector('#rotateRight').addEventListener('click',()=>rotatePlan(90));
 window.addEventListener('resize',()=>{if(plan.naturalWidth)fit()});
 if(typeof ResizeObserver!=='undefined'){const workspaceObserver=new ResizeObserver(()=>{if(plan.naturalWidth)fit()});workspaceObserver.observe(wrap);}
 file.addEventListener('change',()=>{const f=file.files&&file.files[0];if(!f)return;if(objectUrl)URL.revokeObjectURL(objectUrl);objectUrl=URL.createObjectURL(f);originalImageUrl=null;preCropState=null;document.querySelector('#undoCrop').disabled=true;let importSource=objectUrl;try{const savedCrop=JSON.parse(localStorage.getItem('condoPlannerCrop')||'null');if(savedCrop&&savedCrop.fileName===f.name&&savedCrop.fileSize===f.size&&savedCrop.dataUrl)importSource=savedCrop.dataUrl;}catch(e){}plan.onload=()=>{plan.style.display='block';empty.classList.add('hidden');enable();savedScale=null;updateDrawing();try{const stored=JSON.parse(localStorage.getItem('condoPlannerFurniture')||'null');if(stored&&stored.w===plan.naturalWidth&&stored.h===plan.naturalHeight){furniture=stored.items||[];furniture.forEach(x=>{const t=furnitureTypes[x.type];if(t){x.widthFt=x.widthFt||t.widthFt;x.depthFt=x.depthFt||t.depthFt}});nextFurnitureId=Math.max(1,...furniture.map(x=>x.id+1))}const cal=JSON.parse(localStorage.getItem('condoPlannerScale')||'null');savedScale=cal&&cal.w===plan.naturalWidth&&cal.h===plan.naturalHeight?cal.feetPerPixel:null;initializeLayouts();renderFurniture()}catch(e){document.querySelector('#furnStatus').textContent='Furniture could not be loaded: '+(e&&e.message?e.message:String(e));}document.querySelector('#calStatus').textContent='';points=[];renderCalibrationMarkers();fit()};plan.src=importSource});
