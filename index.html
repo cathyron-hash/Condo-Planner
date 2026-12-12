@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f5f3ee"><title>Condo Planner · Elgin House</title>
+<style>
+:root{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#242923;background:#f5f3ee;font-synthesis:none}
+*{box-sizing:border-box}body{margin:0;min-height:100vh}button,input{font:inherit}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 22px;background:#fff;border-bottom:1px solid #e4e2da}
+.brand{font-weight:750;letter-spacing:-.03em;font-size:19px}.sub{color:#74796f;font-size:12px;margin-top:3px}
+.pill{font-size:11px;background:#edf1e9;color:#4c6747;padding:6px 10px;border-radius:20px;white-space:nowrap}
+main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;padding:16px;max-width:1500px;margin:auto}
+.workspace{min-width:0}.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px;background:#fff;border:1px solid #e6e3dc;border-radius:12px 12px 0 0}
+button,.filelabel{border:1px solid #deded5;background:#fff;color:#333;border-radius:8px;padding:9px 12px;cursor:pointer;font-size:13px}
+button:hover,.filelabel:hover{background:#f3f4ef}.primary{background:#425b42;color:#fff;border-color:#425b42}.primary:hover{background:#354a35}
+button:disabled{opacity:.45;cursor:not-allowed}.stage-wrap{height:min(72vh,760px);min-height:400px;position:relative;overflow:hidden;background:#e9e8e1;border:1px solid #e1dfd7;border-top:0;border-radius:0 0 12px 12px;touch-action:none}
+#stage{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
+#plan{max-width:none;max-height:none;position:absolute;transform-origin:center;display:none;user-select:none;pointer-events:none}
+.empty{max-width:360px;text-align:center;padding:28px;color:#777d72}.empty .symbol{font-size:42px;margin-bottom:10px}.empty strong{display:block;color:#40483d;font-size:17px;margin-bottom:8px}
+.status{position:absolute;bottom:12px;left:12px;background:#fffE;padding:7px 10px;border-radius:8px;font-size:11px;color:#62685e;box-shadow:0 1px 5px #0001}
+.side{background:#fff;border:1px solid #e6e3dc;border-radius:12px;padding:18px;height:max-content}
+h2{font-size:15px;margin:0 0 12px}.side p{font-size:13px;line-height:1.55;color:#687065;margin:0 0 16px}
+.step{display:flex;gap:10px;margin:15px 0}.num{flex:0 0 24px;height:24px;border-radius:50%;background:#edf1e9;color:#4c6747;display:grid;place-items:center;font-size:12px;font-weight:700}
+.step div:last-child{font-size:12px;line-height:1.5;color:#62685e}.step b{color:#30382f}
+hr{border:0;border-top:1px solid #eceae4;margin:16px 0}.field{display:flex;flex-direction:column;gap:6px;margin:10px 0}.field label{font-size:12px;color:#62685e}.field input{width:100%;padding:9px;border:1px solid #deded5;border-radius:8px}
+#calStatus{font-size:12px;color:#65705f;min-height:34px;line-height:1.45}.hidden{display:none!important}
+@media(max-width:850px){main{grid-template-columns:1fr;padding:10px}.side{order:2}.stage-wrap{height:58vh;min-height:320px}header{padding:13px 15px}}
+@media(max-width:420px){.brand{font-size:16px}.pill{font-size:10px}.toolbar{gap:6px}.toolbar button,.filelabel{padding:8px 9px;font-size:12px}}
+</style>
+</head>
+<body>
+<header><div><div class="brand">Condo Planner</div><div class="sub">Elgin House · Plan C · working prototype</div></div><span class="pill">Private project</span></header>
+<main>
+<section class="workspace">
+<div class="toolbar">
+<label class="filelabel primary" for="file">Import floor plan</label><input id="file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+<button id="zoomOut" disabled>−</button><button id="zoomIn" disabled>＋</button><button id="fit" disabled>Fit plan</button><button id="reset" disabled>Reset view</button>
+</div>
+<div class="stage-wrap" id="stageWrap"><div id="stage">
+<div class="empty" id="empty"><div class="symbol">⌂</div><strong>Your condo starts here</strong>Import a clear image of the Plan C floor plan to begin. You can move around it and calibrate its scale.</div>
+<img id="plan" alt="Imported condo floor plan">
+</div><div class="status" id="viewStatus">No floor plan loaded</div></div>
+</section>
+<aside class="side">
+<h2>Getting started</h2><p>This first version sets up the floor-plan workspace. Furniture placement and saved layout options come next.</p>
+<div class="step"><span class="num">1</span><div><b>Import the plan</b><br>Choose a PNG, JPG or WebP image from your device. A screenshot or image export of the PDF works well.</div></div>
+<div class="step"><span class="num">2</span><div><b>Position the drawing</b><br>Drag to pan. Use the zoom controls, or pinch on a touch screen.</div></div>
+<div class="step"><span class="num">3</span><div><b>Set the scale</b><br>Choose two points on a known wall or dimension line, then enter the real-world length.</div></div>
+<hr>
+<h2>Scale calibration</h2><p id="calIntro">Load a floor plan first. Then start calibration.</p>
+<button class="primary" id="calibrate" disabled>Choose two points</button>
+<div id="calPanel" class="hidden">
+<div class="field"><label for="distance">Known distance (feet)</label><input id="distance" type="number" min="0.1" step="0.1" placeholder="e.g. 12.5"></div>
+<button class="primary" id="saveScale">Save scale</button>
+</div>
+<div id="calStatus" aria-live="polite"></div>
+<hr><div style="font-size:11px;color:#8a8e84;line-height:1.5">Your imported image and calibration are stored only in this browser on this device. This prototype does not sync between devices yet.</div>
+</aside>
+</main>
+<script>
+const file=document.querySelector('#file'),plan=document.querySelector('#plan'),stage=document.querySelector('#stage'),empty=document.querySelector('#empty'),wrap=document.querySelector('#stageWrap'),status=document.querySelector('#viewStatus');
+const controls=['zoomOut','zoomIn','fit','reset','calibrate'].map(id=>document.getElementById(id));
+let scale=1,tx=0,ty=0,drag=null,calMode=false,points=[],savedScale=null,objectUrl=null;
+function update(){plan.style.transform='translate('+tx+'px,'+ty+'px) scale('+scale+')';status.textContent='Zoom '+Math.round(scale*100)+'%'+(savedScale?' · Scale calibrated':'');}
+function enable(){controls.forEach(x=>x.disabled=false)}
+function fit(){if(!plan.naturalWidth)return;const r=wrap.getBoundingClientRect();scale=Math.min((r.width-40)/plan.naturalWidth,(r.height-40)/plan.naturalHeight,1);tx=0;ty=0;update()}
+file.addEventListener('change',()=>{const f=file.files&&file.files[0];if(!f)return;if(objectUrl)URL.revokeObjectURL(objectUrl);objectUrl=URL.createObjectURL(f);plan.onload=()=>{plan.style.display='block';empty.classList.add('hidden');enable();savedScale=null;document.querySelector('#calStatus').textContent='';fit()};plan.src=objectUrl});
+document.querySelector('#zoomIn').onclick=()=>{scale=Math.min(5,scale*1.2);update()};
+document.querySelector('#zoomOut').onclick=()=>{scale=Math.max(.15,scale/1.2);update()};
+document.querySelector('#fit').onclick=fit;
+document.querySelector('#reset').onclick=()=>{scale=1;tx=0;ty=0;update()};
+wrap.addEventListener('pointerdown',e=>{if(plan.style.display==='none')return;if(calMode){const r=plan.getBoundingClientRect();const p={x:(e.clientX-r.left)/scale,y:(e.clientY-r.top)/scale};points.push(p);document.querySelector('#calStatus').textContent=points.length===1?'First point selected. Choose the second point.':'Two points selected. Enter their real-world distance.';if(points.length===2){calMode=false;document.querySelector('#calPanel').classList.remove('hidden');document.querySelector('#calibrate').disabled=false;}return}drag={x:e.clientX,y:e.clientY,tx,ty};wrap.setPointerCapture(e.pointerId)});
+wrap.addEventListener('pointermove',e=>{if(!drag)return;tx=drag.tx+e.clientX-drag.x;ty=drag.ty+e.clientY-drag.y;update()});
+wrap.addEventListener('pointerup',()=>drag=null);wrap.addEventListener('pointercancel',()=>drag=null);
+document.querySelector('#calibrate').onclick=()=>{points=[];calMode=true;document.querySelector('#calPanel').classList.add('hidden');document.querySelector('#calStatus').textContent='Tap the first endpoint of a known dimension on the plan.';};
+document.querySelector('#saveScale').onclick=()=>{const d=Number(document.querySelector('#distance').value);if(points.length!==2||!(d>0)){document.querySelector('#calStatus').textContent='Enter a distance greater than zero.';return}const px=Math.hypot(points[1].x-points[0].x,points[1].y-points[0].y);savedScale=d/px;document.querySelector('#calStatus').textContent='Scale saved: '+savedScale.toFixed(4)+' feet per image pixel. This is ready for the furniture-measurement tools.';document.querySelector('#calPanel').classList.add('hidden');update()};
+</script>
+</body></html>
