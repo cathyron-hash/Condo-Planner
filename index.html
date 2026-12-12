@@ -78,6 +78,8 @@ hr{border:0;border-top:1px solid #eceae4;margin:16px 0}.field{display:flex;flex-
 <button id="newLayout">＋ New layout</button><button id="duplicateLayout">Duplicate</button>
 <button id="saveLayoutName">Save name</button><button id="deleteLayout">Delete layout</button>
 </div>
+<div class="furniture-tools"><button id="exportBackup">↓ Export backup</button><button id="restoreBackup">↑ Restore backup</button><input id="backupFile" type="file" accept="application/json,.json" hidden></div>
+<div id="backupStatus" aria-live="polite" style="font-size:12px;color:#65705f;min-height:24px;line-height:1.4">Backup includes the floor plan, all layouts and scale calibration.</div>
 <div id="layoutStatus" style="font-size:12px;color:#65705f;min-height:24px;line-height:1.4">Layouts are stored on this device.</div>
 <hr><h2>Furniture library</h2><p>Add approximate furniture footprints to the plan. Select an item to move, rotate or remove it.</p>
 <div class="furniture-tools">
@@ -136,6 +138,46 @@ function initializeLayouts(){
  layoutCounter=Math.max(layoutCounter,layouts.length+1);
  renderLayoutControls();persistLayouts();
 }
+
+function exportBackup(){
+ if(!plan.naturalWidth){document.querySelector('#backupStatus').textContent='Import a floor plan before creating a backup.';return;}
+ persistLayouts();
+ try{
+  const canvas=document.createElement('canvas');canvas.width=plan.naturalWidth;canvas.height=plan.naturalHeight;
+  canvas.getContext('2d').drawImage(plan,0,0);
+  const backup={format:'condo-planner-backup',version:1,createdAt:new Date().toISOString(),plan:{dataUrl:canvas.toDataURL('image/png'),width:plan.naturalWidth,height:plan.naturalHeight},activeLayoutId,layouts:JSON.parse(JSON.stringify(layouts)),feetPerPixel:savedScale||null};
+  const blob=new Blob([JSON.stringify(backup)],{type:'application/json'});
+  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='Condo-Planner-Backup-'+new Date().toISOString().slice(0,10)+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
+  document.querySelector('#backupStatus').textContent='Backup created. Keep the JSON file somewhere safe.';
+ }catch(e){document.querySelector('#backupStatus').textContent='Backup could not be created. Try again or check available device storage.';}
+}
+function restoreBackupData(data){
+ if(!data||data.format!=='condo-planner-backup'||data.version!==1||!data.plan||typeof data.plan.dataUrl!=='string'||!Array.isArray(data.layouts)||!data.layouts.length)throw new Error('This does not look like a valid Condo Planner backup.');
+ if(data.layouts.some(l=>!l||typeof l.id!=='string'||typeof l.name!=='string'||!Array.isArray(l.items)))throw new Error('The backup layout data is incomplete.');
+ const img=new Image();
+ img.onload=()=>{
+  layouts=JSON.parse(JSON.stringify(data.layouts));activeLayoutId=layouts.some(l=>l.id===data.activeLayoutId)?data.activeLayoutId:layouts[0].id;
+  const active=layouts.find(l=>l.id===activeLayoutId);furniture=JSON.parse(JSON.stringify(active.items||[]));savedScale=Number(active.feetPerPixel||data.feetPerPixel)||null;
+  plan.onload=()=>{
+   plan.style.display='block';empty.classList.add('hidden');enable();selectedFurniture=null;nextFurnitureId=Math.max(1,...layouts.flatMap(l=>(l.items||[]).map(x=>Number(x.id)+1)));
+   try{localStorage.removeItem('condoPlannerCrop');localStorage.setItem('condoPlannerScale',JSON.stringify({w:plan.naturalWidth,h:plan.naturalHeight,feetPerPixel:savedScale}));}catch(e){}
+   renderLayoutControls();updateDrawing();renderFurniture();persistLayouts();fit();
+   document.querySelector('#undoCrop').disabled=true;document.querySelector('#backupStatus').textContent='Backup restored successfully, including the floor plan and all saved layouts.';
+  };
+  plan.src=data.plan.dataUrl;
+ };
+ img.onerror=()=>{document.querySelector('#backupStatus').textContent='The floor plan image in this backup could not be opened.';};
+ img.src=data.plan.dataUrl;
+}
+document.querySelector('#exportBackup').addEventListener('click',exportBackup);
+document.querySelector('#restoreBackup').addEventListener('click',()=>document.querySelector('#backupFile').click());
+document.querySelector('#backupFile').addEventListener('change',async e=>{
+ const file=e.target.files&&e.target.files[0];if(!file)return;
+ if(!confirm('Restore this backup? It will replace the layouts currently stored in this browser.')){e.target.value='';return;}
+ try{const data=JSON.parse(await file.text());restoreBackupData(data);}
+ catch(err){document.querySelector('#backupStatus').textContent=err.message||'Could not read that backup file.';}
+ e.target.value='';
+});
 document.querySelector('#layoutSelect').addEventListener('change',e=>activateLayout(e.target.value));
 document.querySelector('#saveLayoutName').addEventListener('click',()=>{const l=layouts.find(x=>x.id===activeLayoutId),name=document.querySelector('#layoutName').value.trim();if(!l||!name){document.querySelector('#layoutStatus').textContent='Please enter a layout name.';return}l.name=name;persistLayouts();renderLayoutControls();document.querySelector('#layoutStatus').textContent='Name saved.';});
 document.querySelector('#newLayout').addEventListener('click',()=>{const n=layoutCounter++;const l={id:'layout-'+Date.now()+'-'+n,name:'Layout '+n,items:[],feetPerPixel:savedScale||null};layouts.push(l);activateLayout(l.id);});
