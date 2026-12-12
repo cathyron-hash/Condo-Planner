@@ -13,7 +13,12 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;padding:16p
 .workspace{min-width:0}.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px;background:#fff;border:1px solid #e6e3dc;border-radius:12px 12px 0 0}
 button,.filelabel{border:1px solid #deded5;background:#fff;color:#333;border-radius:8px;padding:9px 12px;cursor:pointer;font-size:13px}
 button:hover,.filelabel:hover{background:#f3f4ef}.primary{background:#425b42;color:#fff;border-color:#425b42}.primary:hover{background:#354a35}
-button:disabled{opacity:.45;cursor:not-allowed}.stage-wrap{height:min(72vh,760px);min-height:400px;position:relative;overflow:hidden;background:#e9e8e1;border:1px solid #e1dfd7;border-top:0;border-radius:0 0 12px 12px;touch-action:none}
+button:disabled{opacity:.45;cursor:not-allowed}
+main.controls-hidden{grid-template-columns:minmax(0,1fr)}main.controls-hidden .side{display:none}
+.side{height:calc(100vh - 105px);overflow-y:auto;overscroll-behavior:contain;position:sticky;top:12px}
+.panel-section{border-bottom:1px solid #eceae4;padding:11px 0}.panel-section summary{font-size:14px;font-weight:700;color:#30382f;cursor:pointer;list-style:none;display:flex;justify-content:space-between;padding:3px 0 8px}.panel-section summary::-webkit-details-marker{display:none}.panel-section summary:after{content:"＋";font-size:17px;color:#74806f}.panel-section[open] summary:after{content:"−"}
+.crop-selection{position:absolute;border:2px dashed #b16b35;background:#d9a36b33;pointer-events:none;display:none;z-index:5}#cropHint{font-size:12px;color:#65705f;margin-left:4px}
+@media(max-width:850px){.side{height:auto;max-height:55vh;position:relative;top:auto;overflow-y:auto}}.stage-wrap{height:min(72vh,760px);min-height:400px;position:relative;overflow:hidden;background:#e9e8e1;border:1px solid #e1dfd7;border-top:0;border-radius:0 0 12px 12px;touch-action:none}
 #stage{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
 #plan{max-width:none;max-height:none;position:absolute;transform-origin:center;display:none;user-select:none;pointer-events:none}
 .empty{max-width:360px;text-align:center;padding:28px;color:#777d72}.empty .symbol{font-size:42px;margin-bottom:10px}.empty strong{display:block;color:#40483d;font-size:17px;margin-bottom:8px}
@@ -45,7 +50,7 @@ hr{border:0;border-top:1px solid #eceae4;margin:16px 0}.field{display:flex;flex-
 <section class="workspace">
 <div class="toolbar">
 <label class="filelabel primary" for="file">Import floor plan</label><input id="file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
-<button id="zoomOut" disabled>−</button><button id="zoomIn" disabled>＋</button><button id="fit" disabled>Fit plan</button><button id="reset" disabled>Reset view</button>
+<button id="zoomOut" disabled>−</button><button id="zoomIn" disabled>＋</button><button id="fit" disabled>Fit plan</button><button id="reset" disabled>Reset view</button><button id="crop" disabled>Crop plan</button><button id="undoCrop" disabled>Undo crop</button><button id="toggleControls" aria-expanded="true">Hide controls</button><span id="cropHint"></span>
 </div>
 <div class="stage-wrap" id="stageWrap"><div id="stage">
 <div class="empty" id="empty"><div class="symbol">⌂</div><strong>Your condo starts here</strong>Import a clear image of the Plan C floor plan to begin. You can move around it and calibrate its scale.</div>
@@ -92,6 +97,7 @@ const furnitureTypes={
  sofa:{label:'Sofa',w:220,h:90,widthFt:7,depthFt:3,fill:'#d8c9b6'},recliner:{label:'Recliner',w:90,h:100,widthFt:3,depthFt:3.2,fill:'#c9d3c3'},dining:{label:'Dining table',w:150,h:100,widthFt:5,depthFt:3.3,fill:'#d9c99d'},bed:{label:'Bed',w:160,h:210,widthFt:5,depthFt:6.7,fill:'#c5d3dc'},desk:{label:'Desk',w:130,h:65,widthFt:4,depthFt:2,fill:'#cbbda9'},chair:{label:'Chair',w:55,h:55,widthFt:1.8,depthFt:1.8,fill:'#d6d0c5'}};
 let furniture=[],selectedFurniture=null,dragFurniture=null,nextFurnitureId=1;
 let layouts=[],activeLayoutId=null,layoutCounter=1;
+let cropMode=false,cropStart=null,cropRect=null,originalImageUrl=null,preCropState=null;
 const layoutStoreKey='condoPlannerLayouts';
 function layoutSnapshot(){return {items:JSON.parse(JSON.stringify(furniture)),feetPerPixel:savedScale||null};}
 function persistLayouts(){
@@ -145,20 +151,40 @@ document.querySelector('#deleteF').onclick=()=>{furniture=furniture.filter(x=>x.
 function updateItemDimension(which,value){const item=furniture.find(x=>x.id===selectedFurniture),v=Number(value);if(!item||!(v>=.5&&v<=30))return;item[which]=v;renderFurniture();saveFurniture()}
 document.querySelector('#itemWidth').addEventListener('change',e=>updateItemDimension('widthFt',e.target.value));document.querySelector('#itemDepth').addEventListener('change',e=>updateItemDimension('depthFt',e.target.value));
 function updateDrawing(){if(!plan.naturalWidth)return;furnitureLayer.setAttribute('width',plan.naturalWidth);furnitureLayer.setAttribute('height',plan.naturalHeight);furnitureLayer.setAttribute('viewBox','0 0 '+plan.naturalWidth+' '+plan.naturalHeight);furnitureLayer.style.width=plan.naturalWidth+'px';furnitureLayer.style.height=plan.naturalHeight+'px';furnitureLayer.style.display='block';furnitureLayer.style.transform='translate('+tx+'px,'+ty+'px) scale('+scale+')';}
+const cropSelection=document.querySelector('#cropSelection');
 const file=document.querySelector('#file'),plan=document.querySelector('#plan'),stage=document.querySelector('#stage'),empty=document.querySelector('#empty'),wrap=document.querySelector('#stageWrap'),status=document.querySelector('#viewStatus');
 const controls=['zoomOut','zoomIn','fit','reset','calibrate'].map(id=>document.getElementById(id));
 let scale=1,tx=0,ty=0,drag=null,calMode=false,points=[],savedScale=null,objectUrl=null;
 function update(){const transform='translate('+tx+'px,'+ty+'px) scale('+scale+')';plan.style.transform=transform;furnitureLayer.style.transform=transform;status.textContent='Zoom '+Math.round(scale*100)+'%'+(savedScale?' · Scale calibrated':'');}
-function enable(){controls.forEach(x=>x.disabled=false)}
+function enable(){controls.forEach(x=>x.disabled=false);document.querySelector('#crop').disabled=false}
+function setCropMode(on){cropMode=on;cropStart=null;cropRect=null;cropSelection.style.display='none';document.querySelector('#crop').textContent=on?'Cancel crop':'Crop plan';document.querySelector('#cropHint').textContent=on?'Drag a rectangle around the area to keep.':'';}
+function cropItemSize(it){const t=furnitureTypes[it.type];return savedScale?{w:it.widthFt/savedScale,h:it.depthFt/savedScale}:{w:t.w,h:t.h};}
+function finishCrop(){
+ if(!cropRect||cropRect.w<30||cropRect.h<30){document.querySelector('#cropHint').textContent='Select a larger area, or cancel cropping.';return;}
+ const pr=plan.getBoundingClientRect(),x=Math.max(0,(cropRect.x-pr.left)/scale),y=Math.max(0,(cropRect.y-pr.top)/scale),w=Math.min(plan.naturalWidth-x,cropRect.w/scale),h=Math.min(plan.naturalHeight-y,cropRect.h/scale);
+ if(w<20||h<20)return;
+ const canvas=document.createElement('canvas');canvas.width=Math.round(w);canvas.height=Math.round(h);canvas.getContext('2d').drawImage(plan,Math.round(x),Math.round(y),canvas.width,canvas.height,0,0,canvas.width,canvas.height);
+ if(!originalImageUrl)originalImageUrl=objectUrl;
+ if(!preCropState)preCropState={layouts:JSON.parse(JSON.stringify(layouts)),furniture:JSON.parse(JSON.stringify(furniture)),savedScale,activeLayoutId};
+ layouts.forEach(l=>{l.items=(l.items||[]).filter(it=>it.x+cropItemSize(it).w>x&&it.y+cropItemSize(it).h>y&&it.x<x+w&&it.y<y+h).map(it=>({...it,x:it.x-x,y:it.y-y}));});
+ furniture=furniture.filter(it=>it.x+cropItemSize(it).w>x&&it.y+cropItemSize(it).h>y&&it.x<x+w&&it.y<y+h).map(it=>({...it,x:it.x-x,y:it.y-y}));
+ plan.onload=()=>{updateDrawing();renderFurniture();persistLayouts();try{localStorage.setItem('condoPlannerScale',JSON.stringify({w:plan.naturalWidth,h:plan.naturalHeight,feetPerPixel:savedScale}))}catch(e){}document.querySelector('#undoCrop').disabled=false;document.querySelector('#cropHint').textContent='Crop applied. Undo is available until you reload or import another plan.';fit();};
+ plan.src=canvas.toDataURL('image/png');setCropMode(false);
+}
+document.querySelector('#crop').addEventListener('click',()=>{if(cropMode){setCropMode(false);return;}if(!plan.naturalWidth)return;setCropMode(true);});
+document.querySelector('#undoCrop').addEventListener('click',()=>{if(!preCropState||!originalImageUrl)return;layouts=JSON.parse(JSON.stringify(preCropState.layouts));furniture=JSON.parse(JSON.stringify(preCropState.furniture));savedScale=preCropState.savedScale;activeLayoutId=preCropState.activeLayoutId;plan.onload=()=>{renderLayoutControls();updateDrawing();renderFurniture();persistLayouts();try{localStorage.setItem('condoPlannerScale',JSON.stringify({w:plan.naturalWidth,h:plan.naturalHeight,feetPerPixel:savedScale}))}catch(e){}document.querySelector('#undoCrop').disabled=true;preCropState=null;originalImageUrl=null;fit();};plan.src=originalImageUrl;});
 function fit(){if(!plan.naturalWidth)return;const r=wrap.getBoundingClientRect();scale=Math.min((r.width-40)/plan.naturalWidth,(r.height-40)/plan.naturalHeight,1);tx=0;ty=0;update()}
 file.addEventListener('change',()=>{const f=file.files&&file.files[0];if(!f)return;if(objectUrl)URL.revokeObjectURL(objectUrl);objectUrl=URL.createObjectURL(f);plan.onload=()=>{plan.style.display='block';empty.classList.add('hidden');enable();savedScale=null;updateDrawing();try{const stored=JSON.parse(localStorage.getItem('condoPlannerFurniture')||'null');if(stored&&stored.w===plan.naturalWidth&&stored.h===plan.naturalHeight){furniture=stored.items||[];furniture.forEach(x=>{const t=furnitureTypes[x.type];if(t){x.widthFt=x.widthFt||t.widthFt;x.depthFt=x.depthFt||t.depthFt}});nextFurnitureId=Math.max(1,...furniture.map(x=>x.id+1))}const cal=JSON.parse(localStorage.getItem('condoPlannerScale')||'null');savedScale=cal&&cal.w===plan.naturalWidth&&cal.h===plan.naturalHeight?cal.feetPerPixel:null;initializeLayouts();renderFurniture()}catch(e){}document.querySelector('#calStatus').textContent='';fit()};plan.src=objectUrl});
 document.querySelector('#zoomIn').onclick=()=>{scale=Math.min(5,scale*1.2);update()};
 document.querySelector('#zoomOut').onclick=()=>{scale=Math.max(.15,scale/1.2);update()};
 document.querySelector('#fit').onclick=fit;
 document.querySelector('#reset').onclick=()=>{scale=1;tx=0;ty=0;update()};
-wrap.addEventListener('pointerdown',e=>{if(plan.style.display==='none')return;if(calMode){const r=plan.getBoundingClientRect();const p={x:(e.clientX-r.left)/scale,y:(e.clientY-r.top)/scale};points.push(p);document.querySelector('#calStatus').textContent=points.length===1?'First point selected. Choose the second point.':'Two points selected. Enter their real-world distance.';if(points.length===2){calMode=false;document.querySelector('#calPanel').classList.remove('hidden');document.querySelector('#calibrate').disabled=false;}return}drag={x:e.clientX,y:e.clientY,tx,ty};wrap.setPointerCapture(e.pointerId)});
-wrap.addEventListener('pointermove',e=>{if(!drag)return;tx=drag.tx+e.clientX-drag.x;ty=drag.ty+e.clientY-drag.y;update()});
-wrap.addEventListener('pointerup',()=>drag=null);wrap.addEventListener('pointercancel',()=>drag=null);
+wrap.addEventListener('pointerdown',e=>{if(plan.style.display==='none')return;if(cropMode){e.preventDefault();cropStart={x:e.clientX,y:e.clientY};cropRect={x:e.clientX,y:e.clientY,w:0,h:0};const sr=stage.getBoundingClientRect();cropSelection.style.left=(cropStart.x-sr.left)+'px';cropSelection.style.top=(cropStart.y-sr.top)+'px';cropSelection.style.width='0px';cropSelection.style.height='0px';cropSelection.style.display='block';wrap.setPointerCapture(e.pointerId);return;}if(calMode){const r=plan.getBoundingClientRect();const p={x:(e.clientX-r.left)/scale,y:(e.clientY-r.top)/scale};points.push(p);document.querySelector('#calStatus').textContent=points.length===1?'First point selected. Choose the second point.':'Two points selected. Enter their real-world distance.';if(points.length===2){calMode=false;document.querySelector('#calPanel').classList.remove('hidden');document.querySelector('#calibrate').disabled=false;}return}drag={x:e.clientX,y:e.clientY,tx,ty};wrap.setPointerCapture(e.pointerId)});
+wrap.addEventListener('pointermove',e=>{if(cropMode&&cropStart){const x=Math.min(cropStart.x,e.clientX),y=Math.min(cropStart.y,e.clientY),w=Math.abs(e.clientX-cropStart.x),h=Math.abs(e.clientY-cropStart.y),sr=stage.getBoundingClientRect();cropRect={x,y,w,h};cropSelection.style.left=(x-sr.left)+'px';cropSelection.style.top=(y-sr.top)+'px';cropSelection.style.width=w+'px';cropSelection.style.height=h+'px';return;}if(!drag)return;tx=drag.tx+e.clientX-drag.x;ty=drag.ty+e.clientY-drag.y;update()});
+wrap.addEventListener('pointerup',()=>{if(cropMode&&cropStart){cropStart=null;finishCrop();return;}drag=null;});wrap.addEventListener('pointercancel',()=>drag=null);
+function makePanelSections(){const aside=document.querySelector('.side'),heads=[...aside.querySelectorAll(':scope > h2')],sections=[];heads.forEach(h=>{const d=document.createElement('details');d.className='panel-section';d.open=true;const s=document.createElement('summary');s.textContent=h.textContent;d.append(s);let n=h.nextElementSibling;while(n&&n.tagName!=='H2'){const next=n.nextElementSibling;d.append(n);n=next;}h.remove();sections.push({title:s.textContent,el:d});});const order=['Getting started','Furniture library','Saved layouts','Scale calibration'];sections.sort((a,b)=>order.indexOf(a.title)-order.indexOf(b.title));sections.forEach(x=>aside.append(x.el));}
+makePanelSections();
+document.querySelector('#toggleControls').addEventListener('click',()=>{const main=document.querySelector('main'),hidden=main.classList.toggle('controls-hidden'),b=document.querySelector('#toggleControls');b.textContent=hidden?'Show controls':'Hide controls';b.setAttribute('aria-expanded',String(!hidden));});
 document.querySelector('#calibrate').onclick=()=>{points=[];calMode=true;document.querySelector('#calPanel').classList.add('hidden');document.querySelector('#calStatus').textContent='Tap the first endpoint of a known dimension on the plan.';};
 document.querySelector('#saveScale').onclick=()=>{const d=Number(document.querySelector('#distance').value);if(points.length!==2||!(d>0)){document.querySelector('#calStatus').textContent='Enter a distance greater than zero.';return}const px=Math.hypot(points[1].x-points[0].x,points[1].y-points[0].y);savedScale=d/px;try{localStorage.setItem('condoPlannerScale',JSON.stringify({w:plan.naturalWidth,h:plan.naturalHeight,feetPerPixel:savedScale}))}catch(e){}renderFurniture();persistLayouts();document.querySelector('#calStatus').textContent='Scale saved: '+savedScale.toFixed(4)+' feet per image pixel. This is ready for the furniture-measurement tools.';document.querySelector('#calPanel').classList.add('hidden');update()};
 </script>
