@@ -26,10 +26,21 @@ hr{border:0;border-top:1px solid #eceae4;margin:16px 0}.field{display:flex;flex-
 #calStatus{font-size:12px;color:#65705f;min-height:34px;line-height:1.45}.hidden{display:none!important}
 @media(max-width:850px){main{grid-template-columns:1fr;padding:10px}.side{order:2}.stage-wrap{height:58vh;min-height:320px}header{padding:13px 15px}}
 @media(max-width:420px){.brand{font-size:16px}.pill{font-size:10px}.toolbar{gap:6px}.toolbar button,.filelabel{padding:8px 9px;font-size:12px}}
+
+<style>
+#furnitureLayer{position:absolute;display:none;overflow:visible;touch-action:none}
+.furn{cursor:grab;touch-action:none}.furn.selected .body{stroke:#b16b35;stroke-width:3}
+.furn text{font-family:inherit;fill:#344033;font-size:13px;pointer-events:none}
+.furniture-tools{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:10px 0}
+.furniture-tools button{font-size:12px;padding:9px 5px}
+#selectedTools{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+#selectedTools button{font-size:12px;padding:7px 9px}
+@media(max-width:850px){.side{order:2}}
+</style>
 </style>
 </head>
 <body>
-<header><div><div class="brand">Condo Planner</div><div class="sub">Elgin House · Plan C · working prototype</div></div><span class="pill">Private project</span></header>
+<header><div><div class="brand">Condo Planner</div><div class="sub">Elgin House · Plan C · working prototype</div></div><span class="pill">Working prototype</span></header>
 <main>
 <section class="workspace">
 <div class="toolbar">
@@ -38,7 +49,7 @@ hr{border:0;border-top:1px solid #eceae4;margin:16px 0}.field{display:flex;flex-
 </div>
 <div class="stage-wrap" id="stageWrap"><div id="stage">
 <div class="empty" id="empty"><div class="symbol">⌂</div><strong>Your condo starts here</strong>Import a clear image of the Plan C floor plan to begin. You can move around it and calibrate its scale.</div>
-<img id="plan" alt="Imported condo floor plan">
+<img id="plan" alt="Imported condo floor plan"><svg id="furnitureLayer" xmlns="http://www.w3.org/2000/svg" aria-label="Furniture layout"></svg>
 </div><div class="status" id="viewStatus">No floor plan loaded</div></div>
 </section>
 <aside class="side">
@@ -54,17 +65,61 @@ hr{border:0;border-top:1px solid #eceae4;margin:16px 0}.field{display:flex;flex-
 <button class="primary" id="saveScale">Save scale</button>
 </div>
 <div id="calStatus" aria-live="polite"></div>
-<hr><div style="font-size:11px;color:#8a8e84;line-height:1.5">Your imported image and calibration are stored only in this browser on this device. This prototype does not sync between devices yet.</div>
+<hr><h2>Furniture library</h2><p>Add approximate furniture footprints to the plan. Select an item to move, rotate or remove it.</p>
+<div class="furniture-tools">
+<button data-furn="sofa">＋ Sofa</button><button data-furn="recliner">＋ Recliner</button>
+<button data-furn="dining">＋ Dining table</button><button data-furn="bed">＋ Bed</button>
+<button data-furn="desk">＋ Desk</button><button data-furn="chair">＋ Chair</button>
+</div>
+<div id="selectedTools" class="hidden"><button id="rotateF">↻ Rotate 15°</button><button id="deleteF">Remove</button></div>
+<div id="furnStatus" style="font-size:12px;color:#65705f;min-height:30px;line-height:1.4">Import a plan to start adding furniture.</div>
+<hr><div style="font-size:11px;color:#8a8e84;line-height:1.5">Furniture positions and scale are saved in this browser on this device only. The plan image itself must be imported again after a reload. No cross-device sync yet.</div>
 </aside>
 </main>
 <script>
+
+const furnitureLayer=document.querySelector('#furnitureLayer');
+const furnitureTypes={
+ sofa:{label:'Sofa',w:220,h:90,fill:'#d8c9b6'},
+ recliner:{label:'Recliner',w:90,h:100,fill:'#c9d3c3'},
+ dining:{label:'Dining table',w:150,h:100,fill:'#d9c99d'},
+ bed:{label:'Bed',w:160,h:210,fill:'#c5d3dc'},
+ desk:{label:'Desk',w:130,h:65,fill:'#cbbda9'},
+ chair:{label:'Chair',w:55,h:55,fill:'#d6d0c5'}
+};
+let furniture=[],selectedFurniture=null,dragFurniture=null,nextFurnitureId=1;
+function saveFurniture(){try{localStorage.setItem('condoPlannerFurniture',JSON.stringify({w:plan.naturalWidth,h:plan.naturalHeight,items:furniture}));}catch(e){}}
+function renderFurniture(){
+ furnitureLayer.innerHTML='';
+ furniture.forEach(item=>{
+  const t=furnitureTypes[item.type],g=document.createElementNS('http://www.w3.org/2000/svg','g');
+  g.setAttribute('class','furn'+(item.id===selectedFurniture?' selected':''));
+  g.setAttribute('transform','translate('+item.x+' '+item.y+') rotate('+item.rotation+' '+t.w/2+' '+t.h/2+')');
+  g.dataset.id=item.id;
+  const rect=document.createElementNS('http://www.w3.org/2000/svg','rect');
+  rect.setAttribute('class','body');rect.setAttribute('x',0);rect.setAttribute('y',0);rect.setAttribute('width',t.w);rect.setAttribute('height',t.h);rect.setAttribute('rx',8);rect.setAttribute('fill',t.fill);rect.setAttribute('fill-opacity','.88');rect.setAttribute('stroke','#687565');rect.setAttribute('stroke-width',item.id===selectedFurniture?3:1.5);
+  const label=document.createElementNS('http://www.w3.org/2000/svg','text');label.setAttribute('x',t.w/2);label.setAttribute('y',t.h/2+4);label.setAttribute('text-anchor','middle');label.textContent=t.label;
+  g.append(rect,label);furnitureLayer.append(g);
+  g.addEventListener('pointerdown',e=>{e.stopPropagation();selectedFurniture=item.id;dragFurniture={id:item.id,startX:e.clientX,startY:e.clientY,x:item.x,y:item.y};g.setPointerCapture(e.pointerId);renderFurniture();});
+  g.addEventListener('pointermove',e=>{if(!dragFurniture||dragFurniture.id!==item.id)return;const dx=(e.clientX-dragFurniture.startX)/scale,dy=(e.clientY-dragFurniture.startY)/scale;item.x=dragFurniture.x+dx;item.y=dragFurniture.y+dy;renderFurniture();});
+  g.addEventListener('pointerup',()=>{dragFurniture=null;saveFurniture()});
+  g.addEventListener('pointercancel',()=>{dragFurniture=null});
+ });
+ document.querySelector('#selectedTools').classList.toggle('hidden',selectedFurniture===null);
+ document.querySelector('#furnStatus').textContent=selectedFurniture===null?'Choose a furniture item above, then drag it into position.': 'Selected: '+furnitureTypes[furniture.find(x=>x.id===selectedFurniture)?.type]?.label+'. Drag to move; rotate or remove below.';
+}
+function updateDrawing(){if(!plan.naturalWidth)return;furnitureLayer.setAttribute('width',plan.naturalWidth);furnitureLayer.setAttribute('height',plan.naturalHeight);furnitureLayer.setAttribute('viewBox','0 0 '+plan.naturalWidth+' '+plan.naturalHeight);furnitureLayer.style.width=plan.naturalWidth+'px';furnitureLayer.style.height=plan.naturalHeight+'px';furnitureLayer.style.display='block';furnitureLayer.style.transform='translate('+tx+'px,'+ty+'px) scale('+scale+')';}
+document.querySelectorAll('[data-furn]').forEach(btn=>btn.addEventListener('click',()=>{if(!plan.naturalWidth){document.querySelector('#furnStatus').textContent='Import the floor plan first.';return}const type=btn.dataset.furn,t=furnitureTypes[type];const item={id:nextFurnitureId++,type,x:Math.max(0,plan.naturalWidth/2-t.w/2),y:Math.max(0,plan.naturalHeight/2-t.h/2),rotation:0};furniture.push(item);selectedFurniture=item.id;renderFurniture();saveFurniture()}));
+document.querySelector('#rotateF').onclick=()=>{const item=furniture.find(x=>x.id===selectedFurniture);if(item){item.rotation=(item.rotation+15)%360;renderFurniture();saveFurniture()}};
+document.querySelector('#deleteF').onclick=()=>{furniture=furniture.filter(x=>x.id!==selectedFurniture);selectedFurniture=null;renderFurniture();saveFurniture()};
+
 const file=document.querySelector('#file'),plan=document.querySelector('#plan'),stage=document.querySelector('#stage'),empty=document.querySelector('#empty'),wrap=document.querySelector('#stageWrap'),status=document.querySelector('#viewStatus');
 const controls=['zoomOut','zoomIn','fit','reset','calibrate'].map(id=>document.getElementById(id));
 let scale=1,tx=0,ty=0,drag=null,calMode=false,points=[],savedScale=null,objectUrl=null;
-function update(){plan.style.transform='translate('+tx+'px,'+ty+'px) scale('+scale+')';status.textContent='Zoom '+Math.round(scale*100)+'%'+(savedScale?' · Scale calibrated':'');}
+function update(){const transform='translate('+tx+'px,'+ty+'px) scale('+scale+')';plan.style.transform=transform;furnitureLayer.style.transform=transform;status.textContent='Zoom '+Math.round(scale*100)+'%'+(savedScale?' · Scale calibrated':'');}
 function enable(){controls.forEach(x=>x.disabled=false)}
 function fit(){if(!plan.naturalWidth)return;const r=wrap.getBoundingClientRect();scale=Math.min((r.width-40)/plan.naturalWidth,(r.height-40)/plan.naturalHeight,1);tx=0;ty=0;update()}
-file.addEventListener('change',()=>{const f=file.files&&file.files[0];if(!f)return;if(objectUrl)URL.revokeObjectURL(objectUrl);objectUrl=URL.createObjectURL(f);plan.onload=()=>{plan.style.display='block';empty.classList.add('hidden');enable();savedScale=null;document.querySelector('#calStatus').textContent='';fit()};plan.src=objectUrl});
+file.addEventListener('change',()=>{const f=file.files&&file.files[0];if(!f)return;if(objectUrl)URL.revokeObjectURL(objectUrl);objectUrl=URL.createObjectURL(f);plan.onload=()=>{plan.style.display='block';empty.classList.add('hidden');enable();savedScale=null;updateDrawing();try{const stored=JSON.parse(localStorage.getItem('condoPlannerFurniture')||'null');if(stored&&stored.w===plan.naturalWidth&&stored.h===plan.naturalHeight){furniture=stored.items||[];nextFurnitureId=Math.max(1,...furniture.map(x=>x.id+1));renderFurniture()}}catch(e){}document.querySelector('#calStatus').textContent='';fit()};plan.src=objectUrl});
 document.querySelector('#zoomIn').onclick=()=>{scale=Math.min(5,scale*1.2);update()};
 document.querySelector('#zoomOut').onclick=()=>{scale=Math.max(.15,scale/1.2);update()};
 document.querySelector('#fit').onclick=fit;
