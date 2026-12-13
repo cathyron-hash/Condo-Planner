@@ -34,7 +34,7 @@ hr{border:0;border-top:1px solid #eceae4;margin:16px 0}.field{display:flex;flex-
 
 #architectureLayer{position:absolute;left:0;top:0;z-index:4;display:none;overflow:visible;touch-action:none;transform-origin:top left}.arch-feature{cursor:grab;touch-action:none;pointer-events:all}.arch-feature *{pointer-events:stroke}.arch-feature .feature-line{stroke:#4d5b4b;stroke-width:5;fill:none;stroke-linecap:round}.arch-feature .feature-arc{stroke:#87917e;stroke-width:3;fill:none;stroke-dasharray:7 5}.arch-feature.selected .feature-line{stroke:#b16b35;stroke-width:7}.arch-feature.selected .feature-arc{stroke:#b16b35}#furnitureLayer{position:absolute;left:0;top:0;z-index:3;display:none;overflow:visible;touch-action:none}
 .layer-switch{display:inline-flex;gap:0;margin:0 4px;border:1px solid #deded5;border-radius:9px;overflow:hidden}.layer-switch button{border:0;border-radius:0;padding:8px 10px;font-size:12px}.layer-switch button+button{border-left:1px solid #deded5}.layer-switch button.layer-active{background:#425b42;color:#fff}.furn{cursor:grab;touch-action:none}.furn.selected .body{stroke:#b16b35;stroke-width:3}
-.furn text{font-family:inherit;fill:#344033;font-size:13px;pointer-events:none}
+.furn .detail{pointer-events:none;stroke-linejoin:round}.furn .body{pointer-events:all}
 .furniture-tools{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:10px 0}
 .furniture-tools button{font-size:12px;padding:9px 5px}
 #selectedTools{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
@@ -43,7 +43,7 @@ hr{border:0;border-top:1px solid #eceae4;margin:16px 0}.field{display:flex;flex-
 </style>
 </head>
 <body>
-<header><div><div class="brand">Condo Planner</div><div class="sub">Elgin House · Plan C · working prototype</div></div><span class="pill" id="appVersion">Build 2026.12.12.7</span></header>
+<header><div><div class="brand">Condo Planner</div><div class="sub">Elgin House · Plan C · working prototype</div></div><span class="pill" id="appVersion">Build 12.12.2.0</span></header>
 <main>
 <section class="workspace">
 <div class="toolbar">
@@ -201,7 +201,69 @@ if(!window.__archDragInstalled){window.__archDragInstalled=true;window.addEventL
 function itemSize(item){const t=furnitureTypes[item.type];return savedScale?{w:item.widthFt/savedScale,h:item.depthFt/savedScale}:{w:t.w,h:t.h}}
 function saveFurniture(){try{localStorage.setItem('condoPlannerFurniture',JSON.stringify({w:plan.naturalWidth,h:plan.naturalHeight,items:furniture}))}catch(e){}persistLayouts();}
 function selectFurnitureUI(){const item=furniture.find(x=>x.id===selectedFurniture),panel=document.querySelector('#selectedTools');panel.classList.toggle('hidden',!item);if(!item)return;document.querySelector('#itemWidth').value=item.widthFt;document.querySelector('#itemDepth').value=item.depthFt;document.querySelector('#measureNote').textContent=savedScale?'True-to-scale footprint using the calibrated plan.':'Approximate footprint until you calibrate the floor plan.'}
-function renderFurniture(){if(!plan.naturalWidth)return;updateDrawing();furnitureLayer.innerHTML='';furniture.forEach(item=>{const t=furnitureTypes[item.type],s=itemSize(item),g=document.createElementNS('http://www.w3.org/2000/svg','g');g.setAttribute('class','furn'+(item.id===selectedFurniture?' selected':''));g.dataset.id=item.id;g.setAttribute('transform','translate('+item.x+' '+item.y+') rotate('+item.rotation+' '+s.w/2+' '+s.h/2+')');const rect=document.createElementNS('http://www.w3.org/2000/svg','rect');rect.setAttribute('class','body');rect.setAttribute('width',s.w);rect.setAttribute('height',s.h);rect.setAttribute('rx',8);rect.setAttribute('fill',t.fill);rect.setAttribute('fill-opacity','.88');rect.setAttribute('stroke',item.id===selectedFurniture?'#b16b35':'#687565');rect.setAttribute('stroke-width',item.id===selectedFurniture?3:1.5);const label=document.createElementNS('http://www.w3.org/2000/svg','text');label.setAttribute('x',s.w/2);label.setAttribute('y',s.h/2+4);label.setAttribute('text-anchor','middle');label.textContent=t.label;g.append(rect,label);furnitureLayer.append(g);g.addEventListener('pointerdown',e=>{e.stopPropagation();selectedFurniture=item.id;furnitureLayer.querySelectorAll('.furn').forEach(el=>{const chosen=Number(el.dataset.id)===selectedFurniture;el.classList.toggle('selected',chosen);const body=el.querySelector('.body');if(body){body.setAttribute('stroke',chosen?'#b16b35':'#687565');body.setAttribute('stroke-width',chosen?3:1.5);}});dragFurniture={id:item.id,startX:e.clientX,startY:e.clientY,x:item.x,y:item.y};selectFurnitureUI();g.setPointerCapture(e.pointerId)});g.addEventListener('pointermove',e=>{if(!dragFurniture||dragFurniture.id!==item.id)return;const dx=(e.clientX-dragFurniture.startX)/scale,dy=(e.clientY-dragFurniture.startY)/scale;item.x=dragFurniture.x+dx;item.y=dragFurniture.y+dy;g.setAttribute('transform','translate('+item.x+' '+item.y+') rotate('+item.rotation+' '+s.w/2+' '+s.h/2+')')});g.addEventListener('pointerup',()=>{dragFurniture=null;saveFurniture()});g.addEventListener('pointercancel',()=>{dragFurniture=null;saveFurniture()})});selectFurnitureUI();document.querySelector('#furnStatus').textContent=selectedFurniture===null?'Choose a furniture item above, then drag it into position.':'Selected: '+furnitureTypes[furniture.find(x=>x.id===selectedFurniture)?.type]?.label+'. Drag to move; rotate or adjust dimensions below.'}
+function renderFurniture(){
+ if(!plan.naturalWidth)return;
+ updateDrawing();
+ furnitureLayer.innerHTML='';
+ const ns='http://www.w3.org/2000/svg';
+ const add=(g,tag,attrs)=>{const el=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>el.setAttribute(k,String(v)));g.append(el);return el;};
+ furniture.forEach(item=>{
+  const t=furnitureTypes[item.type],s=itemSize(item),g=document.createElementNS(ns,'g');
+  g.setAttribute('class','furn'+(item.id===selectedFurniture?' selected':''));
+  g.dataset.id=item.id;
+  g.setAttribute('transform','translate('+item.x+' '+item.y+') rotate('+item.rotation+' '+s.w/2+' '+s.h/2+')');
+  const w=s.w,h=s.h,stroke=item.id===selectedFurniture?'#b16b35':'#687565';
+  const body=add(g,'rect',{class:'body',x:1,y:1,width:Math.max(1,w-2),height:Math.max(1,h-2),rx:Math.min(9,w*.08,h*.08),fill:t.fill,'fill-opacity':'.72',stroke,'stroke-width':item.id===selectedFurniture?3:1.5});
+  const detail=(tag,attrs)=>add(g,tag,{...attrs,class:((attrs.class||'')+' detail').trim()});
+  const line=(x1,y1,x2,y2,sw=2)=>detail('line',{x1,y1,x2,y2,stroke:'#596656','stroke-width':sw,'stroke-linecap':'round'});
+  if(item.type==='sofa'){
+   detail('rect',{x:w*.06,y:h*.06,width:w*.88,height:h*.25,rx:Math.min(8,h*.12),fill:'#9d8d79'});
+   detail('rect',{x:w*.06,y:h*.31,width:w*.88,height:h*.63,rx:Math.min(10,h*.14),fill:'#e8dfd2',stroke:'#9b8b77','stroke-width':1.3});
+   detail('rect',{x:w*.06,y:h*.31,width:w*.13,height:h*.63,rx:5,fill:'#c2b29e'});
+   detail('rect',{x:w*.81,y:h*.31,width:w*.13,height:h*.63,rx:5,fill:'#c2b29e'});
+   for(let i=0;i<3;i++)detail('rect',{x:w*(.22+i*.2),y:h*.37,width:w*.18,height:h*.5,rx:5,fill:'#d4c5b2',stroke:'#a99a86','stroke-width':1});
+  }else if(item.type==='recliner'){
+   detail('rect',{x:w*.2,y:h*.06,width:w*.6,height:h*.28,rx:Math.min(8,w*.1),fill:'#9eaa98',stroke:'#687565','stroke-width':1.2});
+   detail('rect',{x:w*.18,y:h*.34,width:w*.64,height:h*.39,rx:Math.min(8,w*.1),fill:'#e0e5dc',stroke:'#879482','stroke-width':1.2});
+   detail('rect',{x:w*.04,y:h*.3,width:w*.16,height:h*.55,rx:5,fill:'#aebba8'});
+   detail('rect',{x:w*.8,y:h*.3,width:w*.16,height:h*.55,rx:5,fill:'#aebba8'});
+   detail('rect',{x:w*.2,y:h*.76,width:w*.6,height:h*.17,rx:4,fill:'#9eaa98',stroke:'#687565','stroke-width':1.2});
+   line(w*.5,h*.35,w*.5,h*.7,1);
+  }else if(item.type==='dining'){
+   const rx=Math.min(w*.08,h*.12);
+   detail('rect',{x:w*.16,y:h*.17,width:w*.68,height:h*.66,rx,fill:'#c7ae7d',stroke:'#8d7956','stroke-width':1.5});
+   for(let i=0;i<2;i++)for(let j=0;j<2;j++)detail('rect',{x:w*(.23+i*.38),y:h*(.25+j*.39),width:w*.31,height:h*.3,rx:Math.min(5,w*.04),fill:'#dfc99f',stroke:'#a28d67','stroke-width':1});
+   [[.5,.04],[.5,.84],[.04,.5],[.84,.5]].forEach(([x,y],i)=>detail('rect',{x:w*x-(i<2?w*.11:w*.03),y:h*y-(i>=2?h*.1:h*.02),width:i<2?w*.22:w*.18,height:i>=2?h*.2:h*.14,rx:4,fill:'#b9ad9b',stroke:'#77796e','stroke-width':1.2}));
+  }else if(item.type==='bed'){
+   detail('rect',{x:w*.06,y:h*.04,width:w*.88,height:h*.19,rx:4,fill:'#9aa9b2',stroke:'#647783','stroke-width':1.3});
+   detail('rect',{x:w*.09,y:h*.24,width:w*.82,height:h*.7,rx:6,fill:'#eef1f1',stroke:'#87969d','stroke-width':1.2});
+   detail('rect',{x:w*.14,y:h*.28,width:w*.32,height:h*.17,rx:5,fill:'#fff',stroke:'#aab5ba','stroke-width':1});
+   detail('rect',{x:w*.54,y:h*.28,width:w*.32,height:h*.17,rx:5,fill:'#fff',stroke:'#aab5ba','stroke-width':1});
+   detail('path',{d:'M '+(w*.1)+' '+(h*.53)+' Q '+(w*.5)+' '+(h*.46)+' '+(w*.9)+' '+(h*.53)+' L '+(w*.9)+' '+(h*.91)+' L '+(w*.1)+' '+(h*.91)+' Z',fill:'#c5d3dc',stroke:'#93a5af','stroke-width':1});
+  }else if(item.type==='desk'){
+   detail('rect',{x:w*.07,y:h*.08,width:w*.86,height:h*.84,rx:5,fill:'#d8c7ae',stroke:'#927f67','stroke-width':1.4});
+   detail('rect',{x:w*.32,y:h*.13,width:w*.36,height:h*.22,rx:3,fill:'#65716e',stroke:'#46534e','stroke-width':1.2});
+   detail('rect',{x:w*.43,y:h*.35,width:w*.14,height:h*.04,fill:'#8b9187'});
+   detail('rect',{x:w*.39,y:h*.68,width:w*.22,height:h*.18,rx:4,fill:'#c4c9c1',stroke:'#778078','stroke-width':1});
+  }else if(item.type==='chair'){
+   detail('rect',{x:w*.17,y:h*.06,width:w*.66,height:h*.22,rx:Math.min(6,w*.1),fill:'#a99e8d',stroke:'#777064','stroke-width':1.2});
+   detail('rect',{x:w*.12,y:h*.3,width:w*.76,height:h*.64,rx:Math.min(7,w*.12),fill:'#e2ddd3',stroke:'#999184','stroke-width':1.2});
+   detail('rect',{x:w*.07,y:h*.34,width:w*.12,height:h*.5,rx:3,fill:'#b9b0a2'});
+   detail('rect',{x:w*.81,y:h*.34,width:w*.12,height:h*.5,rx:3,fill:'#b9b0a2'});
+  }
+  furnitureLayer.append(g);
+  g.addEventListener('pointerdown',e=>{
+   e.stopPropagation();selectedFurniture=item.id;
+   furnitureLayer.querySelectorAll('.furn').forEach(el=>{const chosen=Number(el.dataset.id)===selectedFurniture;el.classList.toggle('selected',chosen);const b=el.querySelector('.body');if(b){b.setAttribute('stroke',chosen?'#b16b35':'#687565');b.setAttribute('stroke-width',chosen?3:1.5);}});
+   dragFurniture={id:item.id,startX:e.clientX,startY:e.clientY,x:item.x,y:item.y};selectFurnitureUI();g.setPointerCapture(e.pointerId);
+  });
+  g.addEventListener('pointermove',e=>{if(!dragFurniture||dragFurniture.id!==item.id)return;const dx=(e.clientX-dragFurniture.startX)/scale,dy=(e.clientY-dragFurniture.startY)/scale;item.x=dragFurniture.x+dx;item.y=dragFurniture.y+dy;g.setAttribute('transform','translate('+item.x+' '+item.y+') rotate('+item.rotation+' '+w/2+' '+h/2+')');});
+  g.addEventListener('pointerup',()=>{dragFurniture=null;saveFurniture();});
+  g.addEventListener('pointercancel',()=>{dragFurniture=null;saveFurniture();});
+ });
+ selectFurnitureUI();
+ document.querySelector('#furnStatus').textContent=selectedFurniture===null?'Choose a furniture item above, then drag it into position.':'Selected: '+furnitureTypes[furniture.find(x=>x.id===selectedFurniture)?.type]?.label+'. Drag to move; rotate or adjust dimensions below.';
+}
 document.querySelectorAll('[data-furn]').forEach(btn=>btn.addEventListener('click',()=>{try{if(!plan.naturalWidth){document.querySelector('#furnStatus').textContent='Import the floor plan first.';return}setActiveLayer('furniture');const type=btn.dataset.furn,t=furnitureTypes[type],w=savedScale?t.widthFt/savedScale:t.w,h=savedScale?t.depthFt/savedScale:t.h,item={id:nextFurnitureId++,type,x:Math.max(0,plan.naturalWidth/2-w/2),y:Math.max(0,plan.naturalHeight/2-h/2),rotation:0,widthFt:t.widthFt,depthFt:t.depthFt};furniture.push(item);selectedFurniture=item.id;renderFurniture();saveFurniture()}catch(e){document.querySelector('#furnStatus').textContent='Could not add furniture: '+(e&&e.message?e.message:String(e));}}));
 document.querySelectorAll('[data-feature]').forEach(btn=>btn.addEventListener('click',()=>{if(!plan.naturalWidth){document.querySelector('#featureStatus').textContent='Import the floor plan first.';return;}setActiveLayer('architecture');const type=btn.dataset.feature,item={id:nextFeatureId++,type,x:plan.naturalWidth/2,y:plan.naturalHeight/2,rotation:0,widthFt:type==='door'?3:4};architecturalFeatures.push(item);selectedFeature=item.id;renderArchitecturalFeatures();persistLayouts();}));
 document.querySelector('#rotateFeature').onclick=()=>{const item=architecturalFeatures.find(x=>x.id===selectedFeature);if(item){item.rotation=(item.rotation+15)%360;renderArchitecturalFeatures();persistLayouts();}};
