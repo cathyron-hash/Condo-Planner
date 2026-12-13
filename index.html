@@ -226,8 +226,8 @@ async function loadSharedPlanForSession(){
  if(data.exists&&data.plan){
   restoreBackupData(data.plan);
   status.textContent=sharedRole==='viewer'?'Signed in as viewer. Shared plan loaded; editing is disabled.':'Signed in as editor. Shared plan loaded. Remember to save shared changes.';
- }else if(sharedRole==='editor')status.textContent='Signed in as editor. No shared plan exists yet. Your current local plan is ready to publish.';
- else status.textContent='Signed in as viewer, but the shared plan has not been published yet.';
+ }else if(sharedRole==='editor'){status.textContent='Signed in as editor. No shared plan exists yet. Your current local plan is ready to publish.';if(!plan.naturalWidth)loadPersistentPlan();}
+ else {status.textContent='Signed in as viewer, but the shared plan has not been published yet.';if(!plan.naturalWidth)loadPersistentPlan();}
 }
 async function connectSharedPlan(){
  const username=document.querySelector('#sharedUsername').value.trim();
@@ -267,6 +267,7 @@ async function restoreSharedSession(){
   document.querySelector('#sharedReload').disabled=true;
   document.querySelector('#sharedLogout').hidden=true;
   status.textContent=e.message||'Please sign in to connect to the shared plan.';
+  loadPersistentPlan();
  }
 }
 async function signOutSharedPlan(){
