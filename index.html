@@ -51,15 +51,18 @@ body.viewer-mode main{grid-template-columns:minmax(0,1fr)}
 body.viewer-mode .side{display:none}
 body.viewer-mode .toolbar>*:not(#zoomIn):not(#zoomOut):not(#fit):not(#reset){display:none!important}
 body.viewer-mode #stageWrap{pointer-events:none}
-body.viewer-mode #sharedSave,body.viewer-mode #sharedCode,body.viewer-mode #sharedConnect{display:none}
+body.viewer-mode #sharedSave,body.viewer-mode #sharedLoginForm{display:none!important}
 </style>
 </head>
 <body>
-<header><div><div class="brand">Condo Planner</div><div class="sub">Elgin House · Plan C · working prototype</div></div><span class="pill" id="appVersion">Build 12.12.2.7</span></header>
+<header><div><div class="brand">Condo Planner</div><div class="sub">Elgin House · Plan C · working prototype</div></div><span class="pill" id="appVersion">Build 12.12.2.8</span></header>
 <section id="sharedPanel" class="shared-panel">
  <div class="shared-title">Shared condo plan</div>
- <input id="sharedCode" type="password" autocomplete="off" placeholder="Enter your private access code" aria-label="Private access code">
- <button id="sharedConnect" type="button">Connect</button>
+ <form id="sharedLoginForm" style="display:contents">
+ <input id="sharedCode" name="password" type="password" autocomplete="off" placeholder="Enter your private access code" aria-label="Private access code">
+ <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;white-space:nowrap"><input id="rememberCode" type="checkbox"> Remember me</label>
+ <button id="sharedConnect" type="submit">Connect</button>
+ </form>
  <button id="sharedSave" type="button" disabled>Save shared plan</button>
  <button id="sharedReload" type="button" disabled>Reload shared plan</button>
  <span id="sharedStatus" role="status">Not connected · Your device's local plan remains unchanged.</span>
@@ -257,7 +260,7 @@ async function reloadSharedPlan(){
   else status.textContent='No shared plan has been published yet.';
  }catch(e){status.textContent='Could not reload: '+(e.message||String(e));}
 }
-document.querySelector('#sharedConnect').addEventListener('click',connectSharedPlan);
+document.querySelector('#sharedLoginForm').addEventListener('submit',e=>{e.preventDefault();document.querySelector('#sharedCode').autocomplete=document.querySelector('#rememberCode').checked?'current-password':'off';connectSharedPlan();});
 document.querySelector('#sharedSave').addEventListener('click',saveSharedPlan);
 document.querySelector('#sharedReload').addEventListener('click',reloadSharedPlan);
 
