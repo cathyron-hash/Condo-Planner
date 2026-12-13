@@ -47,14 +47,15 @@ hr{border:0;border-top:1px solid #eceae4;margin:16px 0}.field{display:flex;flex-
 .shared-panel button{padding:8px 12px;border:1px solid #b9bcae;border-radius:7px;background:#fff;color:#343a32;font-weight:600}
 .shared-panel button:disabled{opacity:.45}
 #sharedStatus{flex-basis:100%;color:#62685e}
-body.viewer-mode .side{pointer-events:none;opacity:.65}
+body.viewer-mode main{grid-template-columns:minmax(0,1fr)}
+body.viewer-mode .side{display:none}
 body.viewer-mode .toolbar>*:not(#zoomIn):not(#zoomOut):not(#fit):not(#reset){display:none!important}
 body.viewer-mode #stageWrap{pointer-events:none}
-body.viewer-mode #sharedSave{display:none}
+body.viewer-mode #sharedSave,body.viewer-mode #sharedCode,body.viewer-mode #sharedConnect{display:none}
 </style>
 </head>
 <body>
-<header><div><div class="brand">Condo Planner</div><div class="sub">Elgin House · Plan C · working prototype</div></div><span class="pill" id="appVersion">Build 12.12.2.6</span></header>
+<header><div><div class="brand">Condo Planner</div><div class="sub">Elgin House · Plan C · working prototype</div></div><span class="pill" id="appVersion">Build 12.12.2.7</span></header>
 <section id="sharedPanel" class="shared-panel">
  <div class="shared-title">Shared condo plan</div>
  <input id="sharedCode" type="password" autocomplete="off" placeholder="Enter your private access code" aria-label="Private access code">
