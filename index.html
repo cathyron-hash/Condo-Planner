@@ -453,9 +453,7 @@ function fit(){if(!plan.naturalWidth)return;const r=wrap.getBoundingClientRect()
 function flipPlan(axis){
  if(!plan.naturalWidth)return;
  const direction=axis==='horizontal'?'left to right':'top to bottom';
- if(!confirm('Flip the floor plan '+direction+'?
-
-This will remove all furniture from every saved layout. This cannot be undone.'))return;
+ if(!confirm('Flip the floor plan '+direction+'?\n\nThis will remove all furniture from every saved layout. This cannot be undone.'))return;
  const width=plan.naturalWidth,height=plan.naturalHeight;
  const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
  const ctx=canvas.getContext('2d');
