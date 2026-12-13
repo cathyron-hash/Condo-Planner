@@ -1,0 +1,32 @@
+name: Planner frontend checks
+
+on:
+  push:
+    branches:
+      - feature/authentication-phase-1
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  javascript-syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Extract and check inline planner JavaScript
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path("index.html").read_text()
+          scripts = re.findall(r"<script[^>]*>(.*?)</script>", html, re.S | re.I)
+          if len(scripts) != 1:
+              raise SystemExit(f"Expected one inline script, found {len(scripts)}")
+          Path("/tmp/planner.js").write_text(scripts[0])
+          PY
+          node --check /tmp/planner.js
