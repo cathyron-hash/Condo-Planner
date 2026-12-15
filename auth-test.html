@@ -165,7 +165,7 @@ function setSharedConnected(user){
  document.querySelector('#sharedConnect').disabled=true;
  document.querySelector('#sharedConnect').textContent='Signed in';
 }
-async function readJsonResponse(response,fallback){
+async async function readJsonResponse(response,fallback){
  let data={};try{data=await response.json();}catch(e){}
  if(!response.ok){const error=new Error(data.error||fallback||'Request failed.');error.status=response.status;throw error;}
  return data;
