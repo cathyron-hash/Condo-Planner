@@ -195,6 +195,56 @@ async function restoreSharedSession(){
 const planDbName='condoPlannerAuthTestDB',planStoreName='floorPlan';
 function openPlanDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open(planDbName,1);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(planStoreName))req.result.createObjectStore(planStoreName);};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
 async function savePersistentPlan(){if(!plan.naturalWidth)return;try{const canvas=document.createElement('canvas');canvas.width=plan.naturalWidth;canvas.height=plan.naturalHeight;canvas.getContext('2d').drawImage(plan,0,0);const record={dataUrl:canvas.toDataURL('image/png'),width:plan.naturalWidth,height:plan.naturalHeight,savedAt:Date.now()};const db=await openPlanDB();await new Promise((resolve,reject)=>{const tx=db.transaction(planStoreName,'readwrite');tx.objectStore(planStoreName).put(record,'current');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});db.close();document.querySelector('#backupStatus').textContent='Floor plan is saved on this device.';}catch(e){document.querySelector('#backupStatus').textContent='Floor plan is loaded, but browser storage could not save it.';}}
+async function migrateOriginalLocalPlan(){
+ // One-way, non-destructive copy from the original local planner store into the isolated test store.
+ try{
+  const targetDb=await openPlanDB();
+  const targetRecord=await new Promise((resolve,reject)=>{
+   const tx=targetDb.transaction(planStoreName,'readonly');
+   const req=tx.objectStore(planStoreName).get('current');
+   req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+  });
+  targetDb.close();
+  if(!targetRecord){
+   const legacyDb=await new Promise((resolve,reject)=>{
+    const req=indexedDB.open('condoPlannerDB');
+    req.onsuccess=()=>resolve(req.result);
+    req.onerror=()=>reject(req.error);
+   });
+   let legacyRecord=null;
+   if(legacyDb.objectStoreNames.contains('floorPlan')){
+    legacyRecord=await new Promise((resolve,reject)=>{
+     const tx=legacyDb.transaction('floorPlan','readonly');
+     const req=tx.objectStore('floorPlan').get('current');
+     req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+    });
+   }
+   legacyDb.close();
+   if(legacyRecord&&legacyRecord.dataUrl){
+    const db=await openPlanDB();
+    await new Promise((resolve,reject)=>{
+     const tx=db.transaction(planStoreName,'readwrite');
+     tx.objectStore(planStoreName).put(legacyRecord,'current');
+     tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
+    });
+    db.close();
+   }
+  }
+ }catch(e){console.warn('Original floor-plan migration skipped',e);}
+ const copies=[
+  ['condoPlannerLayouts','condoPlannerAuthTestLayouts'],
+  ['condoPlannerFurniture','condoPlannerAuthTestFurniture'],
+  ['condoPlannerScale','condoPlannerAuthTestScale']
+ ];
+ for(const [source,target] of copies){
+  try{
+   if(localStorage.getItem(target)===null){
+    const value=localStorage.getItem(source);
+    if(value!==null)localStorage.setItem(target,value);
+   }
+  }catch(e){console.warn('Original planner settings migration skipped',e);}
+ }
+}
 async function loadPersistentPlan(){try{const db=await openPlanDB();const record=await new Promise((resolve,reject)=>{const tx=db.transaction(planStoreName,'readonly');const req=tx.objectStore(planStoreName).get('current');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});db.close();if(record&&record.dataUrl){plan.onload=initializeLoadedPlan;plan.src=record.dataUrl;return true;}}catch(e){console.warn('Persistent floor plan unavailable',e);}return false;}
 function initializeLoadedPlan(){plan.style.display='block';empty.classList.add('hidden');enable();savedScale=null;updateDrawing();try{const stored=JSON.parse(localStorage.getItem('condoPlannerAuthTestFurniture')||'null');if(stored&&stored.w===plan.naturalWidth&&stored.h===plan.naturalHeight){furniture=stored.items||[];furniture.forEach(x=>{const t=furnitureTypes[x.type];if(t){x.widthFt=x.widthFt||t.widthFt;x.depthFt=x.depthFt||t.depthFt;}});nextFurnitureId=Math.max(1,...furniture.map(x=>Number(x.id)+1));}const cal=JSON.parse(localStorage.getItem('condoPlannerAuthTestScale')||'null');savedScale=cal&&cal.w===plan.naturalWidth&&cal.h===plan.naturalHeight?cal.feetPerPixel:null;initializeLayouts();document.querySelector('#rulerMode').disabled=!savedScale;renderArchitecturalFeatures();renderFurniture();renderMeasurements();}catch(e){document.querySelector('#furnStatus').textContent='Furniture could not be loaded: '+(e&&e.message?e.message:String(e));}document.querySelector('#calStatus').textContent='';points=[];renderCalibrationMarkers();renderMeasurements();fit();document.querySelector('#backupStatus').textContent='Your floor plan is saved on this device and will reopen automatically.';}
 
@@ -519,7 +569,7 @@ wrap.addEventListener('pointerup',e=>{if(rulerMode&&measurementEdit){finishMeasu
 wrap.addEventListener('pointercancel',()=>{if(measurementEdit)finishMeasurementEdit();measurementStart=null;measurementPreview=null;drag=null;});
 function makePanelSections(){const aside=document.querySelector('.side'),heads=[...aside.querySelectorAll(':scope > h2')],sections=[];heads.forEach(h=>{const d=document.createElement('details');d.className='panel-section';d.open=true;const s=document.createElement('summary');s.textContent=h.textContent;d.append(s);let n=h.nextElementSibling;while(n&&n.tagName!=='H2'){const next=n.nextElementSibling;d.append(n);n=next;}h.remove();sections.push({title:s.textContent,el:d});});const order=['Getting started','Architectural features','Furniture library','Saved layouts','Scale calibration'];sections.sort((a,b)=>order.indexOf(a.title)-order.indexOf(b.title));sections.forEach(x=>aside.append(x.el));}
 setActiveLayer('furniture');
-loadPersistentPlan();
+migrateOriginalLocalPlan().then(loadPersistentPlan);
 makePanelSections();
 document.querySelector('#toggleControls').addEventListener('click',()=>{const main=document.querySelector('main'),hidden=main.classList.toggle('controls-hidden'),b=document.querySelector('#toggleControls');b.textContent=hidden?'Show controls':'Hide controls';b.setAttribute('aria-expanded',String(!hidden));if(plan.naturalWidth)fit();});
 document.querySelector('#calibrate').onclick=()=>{setRulerMode(false);points=[];renderCalibrationMarkers();calMode=true;document.querySelector('#calPanel').classList.add('hidden');document.querySelector('#calStatus').textContent='Tap the first endpoint of a known dimension on the plan.';};
