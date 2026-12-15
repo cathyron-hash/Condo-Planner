@@ -59,13 +59,15 @@ body.viewer-mode #sharedSave,body.viewer-mode #sharedLoginForm{display:none!impo
 <section id="sharedPanel" class="shared-panel">
  <div class="shared-title">Shared condo plan</div>
  <form id="sharedLoginForm" style="display:contents">
- <input id="sharedCode" name="password" type="password" autocomplete="off" placeholder="Enter your private access code" aria-label="Private access code">
+ <input id="sharedUsername" name="username" type="text" autocomplete="username" placeholder="Username" aria-label="Username" required>
+ <input id="sharedPassword" name="password" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password" required>
  <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;white-space:nowrap"><input id="rememberCode" type="checkbox"> Remember me</label>
- <button id="sharedConnect" type="submit">Connect</button>
+ <button id="sharedConnect" type="submit">Sign in</button>
  </form>
+ <button id="sharedLogout" type="button" disabled>Sign out</button>
  <button id="sharedSave" type="button" disabled>Save shared plan</button>
  <button id="sharedReload" type="button" disabled>Reload shared plan</button>
- <span id="sharedStatus" role="status">Not connected · Your device's local plan remains unchanged.</span>
+ <span id="sharedStatus" role="status">Sign in to access the shared plan. Your device's local plan remains unchanged.</span>
 </section>
 <main>
 <section class="workspace">
@@ -131,8 +133,61 @@ let architecturalFeatures=[],selectedFeature=null,dragFeature=null,nextFeatureId
 let layouts=[],activeLayoutId=null,layoutCounter=1;
 let cropMode=false,cropStart=null,cropRect=null,originalImageUrl=null,preCropState=null;
 const layoutStoreKey='condoPlannerLayouts';
-let sharedRole=null,sharedCode=null,sharedEtag=null;
-const sharedApi='https://flat-lake-5fa4.cathyron.workers.dev/api/plan';
+let sharedRole=null,sharedToken=null,sharedEtag=null,sharedUser=null;
+const authApi='https://condo-planner-auth-test.cathyron.workers.dev';
+const sharedApi=authApi+'/api/plan';
+const sharedTokenKey='condoPlannerSessionToken';
+function storedSessionToken(){return localStorage.getItem(sharedTokenKey)||sessionStorage.getItem(sharedTokenKey)||null;}
+function clearStoredSession(){localStorage.removeItem(sharedTokenKey);sessionStorage.removeItem(sharedTokenKey);}
+function storeSessionToken(token,remember){clearStoredSession();(remember?localStorage:sessionStorage).setItem(sharedTokenKey,token);}
+function setSharedDisconnected(message){
+ sharedRole=null;sharedToken=null;sharedUser=null;sharedEtag=null;
+ document.body.classList.remove('viewer-mode');
+ document.querySelector('#sharedSave').disabled=true;
+ document.querySelector('#sharedReload').disabled=true;
+ document.querySelector('#sharedLogout').disabled=true;
+ document.querySelector('#sharedUsername').disabled=false;
+ document.querySelector('#sharedPassword').disabled=false;
+ document.querySelector('#sharedConnect').disabled=false;
+ document.querySelector('#sharedConnect').textContent='Sign in';
+ document.querySelector('#sharedStatus').textContent=message||'Not connected. Your device's local plan remains unchanged.';
+}
+function setSharedConnected(user){
+ sharedUser=user;sharedRole=user.role;
+ document.body.classList.toggle('viewer-mode',sharedRole==='viewer');
+ document.querySelector('#sharedSave').disabled=sharedRole!=='editor';
+ document.querySelector('#sharedReload').disabled=false;
+ document.querySelector('#sharedLogout').disabled=false;
+ document.querySelector('#sharedUsername').disabled=true;
+ document.querySelector('#sharedPassword').value='';
+ document.querySelector('#sharedPassword').disabled=true;
+ document.querySelector('#sharedConnect').disabled=true;
+ document.querySelector('#sharedConnect').textContent='Signed in';
+}
+async function readJsonResponse(response,fallback){
+ let data={};try{data=await response.json();}catch(e){}
+ if(!response.ok){const error=new Error(data.error||fallback||'Request failed.');error.status=response.status;throw error;}
+ return data;
+}
+async function loadSharedPlan(){
+ const response=await fetch(sharedApi,{headers:{'Authorization':'Bearer '+sharedToken,'Accept':'application/json'},cache:'no-store'});
+ const data=await readJsonResponse(response,'Could not load the shared plan.');
+ sharedEtag=response.headers.get('ETag');
+ if(data.exists&&data.plan)return {loaded:true,role:data.role||sharedRole,plan:data.plan};
+ return {loaded:false,role:data.role||sharedRole,plan:null};
+}
+async function restoreSharedSession(){
+ const token=storedSessionToken();if(!token)return;
+ sharedToken=token;
+ try{
+  const response=await fetch(authApi+'/api/auth/me',{headers:{'Authorization':'Bearer '+token,'Accept':'application/json'},cache:'no-store'});
+  const me=await readJsonResponse(response,'Your session has expired. Please sign in again.');
+  setSharedConnected(me.user);
+  const result=await loadSharedPlan();
+  if(result.loaded){restoreBackupData(result.plan);document.querySelector('#sharedStatus').textContent='Welcome back, '+me.user.username+'. Shared plan loaded.';}
+  else document.querySelector('#sharedStatus').textContent='Welcome back, '+me.user.username+'. No shared plan has been published yet.';
+ }catch(e){clearStoredSession();setSharedDisconnected(e.status===401?'Your session has expired. Please sign in again.':'Could not restore your session: '+(e.message||String(e)));}
+}
 const planDbName='condoPlannerDB',planStoreName='floorPlan';
 function openPlanDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open(planDbName,1);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(planStoreName))req.result.createObjectStore(planStoreName);};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
 async function savePersistentPlan(){if(!plan.naturalWidth)return;try{const canvas=document.createElement('canvas');canvas.width=plan.naturalWidth;canvas.height=plan.naturalHeight;canvas.getContext('2d').drawImage(plan,0,0);const record={dataUrl:canvas.toDataURL('image/png'),width:plan.naturalWidth,height:plan.naturalHeight,savedAt:Date.now()};const db=await openPlanDB();await new Promise((resolve,reject)=>{const tx=db.transaction(planStoreName,'readwrite');tx.objectStore(planStoreName).put(record,'current');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});db.close();document.querySelector('#backupStatus').textContent='Floor plan is saved on this device.';}catch(e){document.querySelector('#backupStatus').textContent='Floor plan is loaded, but browser storage could not save it.';}}
@@ -213,56 +268,69 @@ function restoreBackupData(data){
 }
 
 async function connectSharedPlan(){
- const code=document.querySelector('#sharedCode').value.trim();
- if(!code){document.querySelector('#sharedStatus').textContent='Enter your private access code first.';return;}
+ const username=document.querySelector('#sharedUsername').value.trim();
+ const password=document.querySelector('#sharedPassword').value;
+ if(!username||!password){document.querySelector('#sharedStatus').textContent='Enter your username and password first.';return;}
  const status=document.querySelector('#sharedStatus'),connect=document.querySelector('#sharedConnect');
- connect.disabled=true;status.textContent='Connecting securely…';
+ connect.disabled=true;status.textContent='Signing in securely…';
  try{
-  const response=await fetch(sharedApi,{headers:{'Authorization':'Bearer '+code,'Accept':'application/json'},cache:'no-store'});
-  const data=await response.json();if(!response.ok)throw new Error(data.error||'Connection failed.');
-  sharedCode=code;sharedRole=data.role;sharedEtag=response.headers.get('ETag');
-  sessionStorage.setItem('condoPlannerAccessCode',code);
-  document.body.classList.toggle('viewer-mode',sharedRole==='viewer');
-  document.querySelector('#sharedSave').disabled=sharedRole!=='editor';
-  document.querySelector('#sharedReload').disabled=false;
-  document.querySelector('#sharedCode').disabled=true;
-  connect.textContent='Connected';
-  if(data.exists&&data.plan){
-   restoreBackupData(data.plan);
-   status.textContent=sharedRole==='viewer'?'Connected as viewer. Shared plan loaded; editing is disabled.':'Connected as editor. Shared plan loaded. Remember to save shared changes.';
-  }else if(sharedRole==='editor')status.textContent='Connected as editor. No shared plan exists yet. Your current local plan is ready to publish.';
-  else status.textContent='Connected as viewer, but the shared plan has not been published yet.';
- }catch(e){status.textContent='Could not connect: '+(e.message||String(e));sharedCode=null;sharedRole=null;connect.disabled=false;}
+  const loginResponse=await fetch(authApi+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({username,password})});
+  const login=await readJsonResponse(loginResponse,'Sign-in failed.');
+  if(!login.token||!login.user)throw new Error('The sign-in response was incomplete.');
+  sharedToken=login.token;storeSessionToken(login.token,document.querySelector('#rememberCode').checked);
+  setSharedConnected(login.user);
+  const result=await loadSharedPlan();
+  if(result.loaded){
+   restoreBackupData(result.plan);
+   status.textContent=sharedRole==='viewer'?'Signed in as viewer. Shared plan loaded; editing is disabled.':'Signed in as editor. Shared plan loaded. Remember to save shared changes.';
+  }else if(sharedRole==='editor')status.textContent='Signed in as editor. No shared plan exists yet. Your current local plan is ready to publish.';
+  else status.textContent='Signed in as viewer, but the shared plan has not been published yet.';
+ }catch(e){
+  if(e.status===401||e.status===429){clearStoredSession();setSharedDisconnected(e.message||'Sign-in failed.');}
+  else if(sharedToken){clearStoredSession();setSharedDisconnected('Could not complete sign-in: '+(e.message||String(e)));}
+  else {connect.disabled=false;status.textContent='Could not sign in: '+(e.message||String(e));}
+ }
+}
+async function signOutSharedPlan(){
+ const token=sharedToken;
+ try{if(token)await fetch(authApi+'/api/auth/logout',{method:'POST',headers:{'Authorization':'Bearer '+token,'Accept':'application/json'}});}
+ catch(e){}
+ clearStoredSession();setSharedDisconnected('Signed out. Your device's local plan remains unchanged.');
 }
 async function saveSharedPlan(){
- if(sharedRole!=='editor'||!sharedCode)return;
+ if(sharedRole!=='editor'||!sharedToken)return;
  const status=document.querySelector('#sharedStatus'),button=document.querySelector('#sharedSave');
  if(!plan.naturalWidth){status.textContent='Load a floor plan before saving.';return;}
  if(!confirm('Publish your current plan and layouts for Cathy to view?'))return;
  button.disabled=true;status.textContent='Saving shared plan…';
  try{
-  const backup=buildBackupData(),headers={'Authorization':'Bearer '+sharedCode,'Content-Type':'application/json'};
+  const backup=buildBackupData(),headers={'Authorization':'Bearer '+sharedToken,'Content-Type':'application/json'};
   if(sharedEtag)headers['If-Match']=sharedEtag;
   const response=await fetch(sharedApi,{method:'PUT',headers,body:JSON.stringify(backup)});
-  const data=await response.json();if(!response.ok)throw new Error(data.error||'Save failed.');
-  sharedEtag=response.headers.get('ETag');status.textContent='Shared plan saved successfully. Cathy can now connect and view it.';
- }catch(e){status.textContent='Could not save shared plan: '+(e.message||String(e));}
- finally{button.disabled=false;}
+  const data=await readJsonResponse(response,'Save failed.');
+  sharedEtag=response.headers.get('ETag');status.textContent='Shared plan saved successfully. Cathy can now sign in and view it.';
+ }catch(e){
+  if(e.status===401){clearStoredSession();setSharedDisconnected('Your session has expired. Please sign in again.');}
+  else status.textContent='Could not save shared plan: '+(e.message||String(e));
+ }finally{button.disabled=sharedRole!=='editor';}
 }
 async function reloadSharedPlan(){
- if(!sharedCode)return;
+ if(!sharedToken)return;
  const status=document.querySelector('#sharedStatus');status.textContent='Loading latest shared plan…';
  try{
-  const response=await fetch(sharedApi,{headers:{'Authorization':'Bearer '+sharedCode,'Accept':'application/json'},cache:'no-store'});
-  const data=await response.json();if(!response.ok)throw new Error(data.error||'Reload failed.');
-  sharedEtag=response.headers.get('ETag');
-  if(data.exists&&data.plan){restoreBackupData(data.plan);status.textContent='Latest shared plan loaded.';}
+  const result=await loadSharedPlan();
+  if(result.loaded){restoreBackupData(result.plan);status.textContent='Latest shared plan loaded.';}
   else status.textContent='No shared plan has been published yet.';
- }catch(e){status.textContent='Could not reload: '+(e.message||String(e));}
+ }catch(e){
+  if(e.status===401){clearStoredSession();setSharedDisconnected('Your session has expired. Please sign in again.');}
+  else status.textContent='Could not reload: '+(e.message||String(e));
+ }
 }
-document.querySelector('#sharedLoginForm').addEventListener('submit',e=>{e.preventDefault();document.querySelector('#sharedCode').autocomplete=document.querySelector('#rememberCode').checked?'current-password':'off';connectSharedPlan();});
+document.querySelector('#sharedLoginForm').addEventListener('submit',e=>{e.preventDefault();connectSharedPlan();});
+document.querySelector('#sharedLogout').addEventListener('click',signOutSharedPlan);
 document.querySelector('#sharedSave').addEventListener('click',saveSharedPlan);
 document.querySelector('#sharedReload').addEventListener('click',reloadSharedPlan);
+restoreSharedSession();
 
 document.querySelector('#exportBackup').addEventListener('click',exportBackup);
 document.querySelector('#restoreBackup').addEventListener('click',()=>document.querySelector('#backupFile').click());
