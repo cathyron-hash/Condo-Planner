@@ -151,7 +151,7 @@ function setSharedDisconnected(message){
  document.querySelector('#sharedPassword').disabled=false;
  document.querySelector('#sharedConnect').disabled=false;
  document.querySelector('#sharedConnect').textContent='Sign in';
- document.querySelector('#sharedStatus').textContent=message||'Not connected. Your device's local plan remains unchanged.';
+ document.querySelector('#sharedStatus').textContent=message||'Not connected. Your device\'s local plan remains unchanged.';
 }
 function setSharedConnected(user){
  sharedUser=user;sharedRole=user.role;
@@ -296,7 +296,7 @@ async function signOutSharedPlan(){
  const token=sharedToken;
  try{if(token)await fetch(authApi+'/api/auth/logout',{method:'POST',headers:{'Authorization':'Bearer '+token,'Accept':'application/json'}});}
  catch(e){}
- clearStoredSession();setSharedDisconnected('Signed out. Your device's local plan remains unchanged.');
+ clearStoredSession();setSharedDisconnected('Signed out. Your device\'s local plan remains unchanged.');
 }
 async function saveSharedPlan(){
  if(authTestReadOnly){document.querySelector('#sharedStatus').textContent='Saving is disabled in this read-only authentication test page.';return;}
