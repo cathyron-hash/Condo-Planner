@@ -1,0 +1,525 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f5f3ee"><title>Condo Planner · Authentication Test</title>
+<style>
+:root{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#242923;background:#f5f3ee;font-synthesis:none}
+*{box-sizing:border-box}body{margin:0;min-height:100vh}button,input{font:inherit}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 22px;background:#fff;border-bottom:1px solid #e4e2da}
+.brand{font-weight:750;letter-spacing:-.03em;font-size:19px}.sub{color:#74796f;font-size:12px;margin-top:3px}
+.pill{font-size:11px;background:#edf1e9;color:#4c6747;padding:6px 10px;border-radius:20px;white-space:nowrap}
+main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;padding:16px;max-width:1500px;margin:auto;align-items:start}
+.workspace{min-width:0}.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px;background:#fff;border:1px solid #e6e3dc;border-radius:12px 12px 0 0}
+button,.filelabel{border:1px solid #deded5;background:#fff;color:#333;border-radius:8px;padding:9px 12px;cursor:pointer;font-size:13px}
+button:hover,.filelabel:hover{background:#f3f4ef}.primary{background:#425b42;color:#fff;border-color:#425b42}.primary:hover{background:#354a35}
+button:disabled{opacity:.45;cursor:not-allowed}
+main.controls-hidden{grid-template-columns:minmax(0,1fr)}main.controls-hidden .side{display:none}
+.side{height:calc(100vh - 105px);max-height:calc(100vh - 105px);overflow-y:auto;overscroll-behavior:contain;position:sticky;top:12px;min-height:0}
+.panel-section{border-bottom:1px solid #eceae4;padding:11px 0}.panel-section summary{font-size:14px;font-weight:700;color:#30382f;cursor:pointer;list-style:none;display:flex;justify-content:space-between;padding:3px 0 8px}.panel-section summary::-webkit-details-marker{display:none}.panel-section summary:after{content:"＋";font-size:17px;color:#74806f}.panel-section[open] summary:after{content:"−"}
+.crop-selection{position:absolute;border:2px solid #a85f27;background:#e9a45b22;box-shadow:0 0 0 200vmax rgba(25,31,25,.42);pointer-events:none;display:none;z-index:5}.crop-selection:after{content:attr(data-size);position:absolute;left:6px;top:6px;background:#fffF;color:#49351f;border:1px solid #d8b58f;border-radius:5px;padding:4px 7px;font-size:11px;font-weight:700;white-space:nowrap;box-shadow:0 1px 4px #0002}#cropHint{font-size:12px;color:#65705f;margin-left:4px}
+@media(max-width:850px){.side{height:auto;max-height:55vh;position:relative;top:auto;overflow-y:auto}}.stage-wrap{height:min(72vh,760px);min-height:400px;position:relative;overflow:hidden;background:#e9e8e1;border:1px solid #e1dfd7;border-top:0;border-radius:0 0 12px 12px;touch-action:none}
+#stage{position:absolute;inset:0;display:block;overflow:hidden}
+#plan{max-width:none;max-height:none;position:absolute;left:0;top:0;z-index:1;transform-origin:top left;display:none;user-select:none;pointer-events:none}#calibrationLayer{position:absolute;left:0;top:0;z-index:2;display:none;overflow:visible;pointer-events:none;transform-origin:top left}.cal-point{fill:#fff;stroke:#b65d24;stroke-width:4}.cal-point-core{fill:#b65d24}.cal-point-label{font:bold 24px sans-serif;fill:#fff;stroke:#49351f;stroke-width:1.5px;paint-order:stroke;text-anchor:middle}
+.empty{max-width:360px;text-align:center;padding:28px;color:#777d72}.empty .symbol{font-size:42px;margin-bottom:10px}.empty strong{display:block;color:#40483d;font-size:17px;margin-bottom:8px}
+.status{position:absolute;bottom:12px;left:12px;background:#fffE;padding:7px 10px;border-radius:8px;font-size:11px;color:#62685e;box-shadow:0 1px 5px #0001}
+.side{background:#fff;border:1px solid #e6e3dc;border-radius:12px;padding:18px;height:max-content}
+h2{font-size:15px;margin:0 0 12px}.side p{font-size:13px;line-height:1.55;color:#687065;margin:0 0 16px}
+.step{display:flex;gap:10px;margin:15px 0}.num{flex:0 0 24px;height:24px;border-radius:50%;background:#edf1e9;color:#4c6747;display:grid;place-items:center;font-size:12px;font-weight:700}
+.step div:last-child{font-size:12px;line-height:1.5;color:#62685e}.step b{color:#30382f}
+hr{border:0;border-top:1px solid #eceae4;margin:16px 0}.field{display:flex;flex-direction:column;gap:6px;margin:10px 0}.field label{font-size:12px;color:#62685e}.field input{width:100%;padding:9px;border:1px solid #deded5;border-radius:8px}
+#calStatus{font-size:12px;color:#65705f;min-height:34px;line-height:1.45}.hidden{display:none!important}
+@media(max-width:850px){main{grid-template-columns:1fr;padding:10px}.side{order:2}.stage-wrap{height:58vh;min-height:320px}header{padding:13px 15px}}
+@media(max-width:420px){.brand{font-size:16px}.pill{font-size:10px}.toolbar{gap:6px}.toolbar button,.filelabel{padding:8px 9px;font-size:12px}}
+
+#architectureLayer{position:absolute;left:0;top:0;z-index:4;display:none;overflow:visible;touch-action:none;transform-origin:top left}.arch-feature{cursor:grab;touch-action:none;pointer-events:all}.arch-feature *{pointer-events:stroke}.arch-feature .feature-line{stroke:#4d5b4b;stroke-width:5;fill:none;stroke-linecap:round}.arch-feature .feature-arc{stroke:#87917e;stroke-width:3;fill:none;stroke-dasharray:7 5}.arch-feature.selected .feature-line{stroke:#b16b35;stroke-width:7}.arch-feature.selected .feature-arc{stroke:#b16b35}#furnitureLayer{position:absolute;left:0;top:0;z-index:3;display:none;overflow:visible;touch-action:none}
+.layer-switch{display:inline-flex;gap:0;margin:0 4px;border:1px solid #deded5;border-radius:9px;overflow:hidden}.layer-switch button{border:0;border-radius:0;padding:8px 10px;font-size:12px}.layer-switch button+button{border-left:1px solid #deded5}.layer-switch button.layer-active{background:#425b42;color:#fff}.furn{cursor:grab;touch-action:none}.furn.selected .body{stroke:#b16b35;stroke-width:3}
+.furn .detail{pointer-events:none;stroke-linejoin:round}.furn .body{pointer-events:all}.layer-inactive,.layer-inactive *{pointer-events:none!important}
+.furniture-tools{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:10px 0}
+.furniture-tools button{font-size:12px;padding:9px 5px}
+#selectedTools{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+#selectedTools button{font-size:12px;padding:7px 9px}.dimension-fields{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:9px}.dimension-fields label{font-size:11px;color:#62685e}.dimension-fields input{width:100%;padding:8px;border:1px solid #deded5;border-radius:7px;margin-top:4px}.measure-note{font-size:11px;color:#7b8177;margin-top:5px}
+@media(max-width:850px){.side{order:2}}
+
+.shared-panel{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 16px;background:#f5f5ef;border-bottom:1px solid #deded5;font:13px system-ui;color:#42483f}
+.shared-title{font-weight:700;margin-right:6px}
+.shared-panel input{min-width:190px;max-width:280px;padding:8px 10px;border:1px solid #c9cbbf;border-radius:7px}
+.shared-panel button{padding:8px 12px;border:1px solid #b9bcae;border-radius:7px;background:#fff;color:#343a32;font-weight:600}
+.shared-panel button:disabled{opacity:.45}
+#sharedStatus{flex-basis:100%;color:#62685e}
+body.viewer-mode main{grid-template-columns:minmax(0,1fr)}
+body.viewer-mode .side{display:none}
+body.viewer-mode .toolbar>*:not(#zoomIn):not(#zoomOut):not(#fit):not(#reset){display:none!important}
+body.viewer-mode #stageWrap{pointer-events:none}
+body.viewer-mode #sharedSave,body.viewer-mode #sharedLoginForm{display:none!important}
+</style>
+</head>
+<body>
+<header><div><div class="brand">Condo Planner</div><div class="sub">Elgin House · Plan C · working prototype</div></div><span class="pill" id="appVersion">AUTH TEST · READ ONLY</span></header>
+<section id="sharedPanel" class="shared-panel">
+ <div class="shared-title">Shared condo plan</div>
+ <form id="sharedLoginForm" style="display:contents">
+ <input id="sharedUsername" name="username" type="text" autocomplete="username" placeholder="Username" aria-label="Username" required>
+ <input id="sharedPassword" name="password" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password" required>
+ <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;white-space:nowrap"><input id="rememberCode" type="checkbox"> Remember me</label>
+ <button id="sharedConnect" type="submit">Sign in</button>
+ </form>
+ <button id="sharedLogout" type="button" disabled>Sign out</button>
+ <button id="sharedSave" type="button" disabled>Save shared plan</button>
+ <button id="sharedReload" type="button" disabled>Reload shared plan</button>
+ <span id="sharedStatus" role="status">AUTHENTICATION TEST PAGE · Local planner storage is isolated; shared-plan saving is disabled.</span>
+</section>
+<main>
+<section class="workspace">
+<div class="toolbar">
+<label class="filelabel primary" for="file">Import floor plan</label><input id="file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+<button id="zoomOut" disabled>−</button><button id="zoomIn" disabled>＋</button><span class="layer-switch" role="group" aria-label="Active editing layer"><button id="layerFurniture" class="layer-active" type="button" aria-pressed="true">Furniture</button><button id="layerArchitecture" type="button" aria-pressed="false">Architecture</button></span><button id="rulerMode" type="button" disabled>Ruler</button><button id="reset" disabled>Reset view</button><button id="fit" disabled>Fit plan</button><button id="flipHorizontal" disabled title="Mirror floor plan left to right">↔ Flip horizontal</button><button id="flipVertical" disabled title="Mirror floor plan top to bottom">↕ Flip vertical</button><button id="crop" disabled>Crop plan</button><button id="undoCrop" disabled>Undo crop</button><button id="toggleControls" aria-expanded="true">Hide controls</button><span id="cropHint"></span>
+</div>
+<div class="stage-wrap" id="stageWrap"><div id="stage">
+<div class="empty" id="empty"><div class="symbol">⌂</div><strong>Your condo starts here</strong>Import a clear image of the Plan C floor plan to begin. You can move around it and calibrate its scale.</div>
+<img id="plan" alt="Imported condo floor plan"><svg id="calibrationLayer" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg><svg id="measurementLayer" aria-hidden="true"></svg><svg id="architectureLayer" xmlns="http://www.w3.org/2000/svg" aria-label="Doors and windows"></svg><svg id="furnitureLayer" xmlns="http://www.w3.org/2000/svg" aria-label="Furniture layout"></svg><div id="cropSelection" class="crop-selection" aria-hidden="true"></div>
+</div><div class="status" id="viewStatus">No floor plan loaded</div></div>
+</section>
+<aside class="side">
+<h2>Getting started</h2><p>This first version sets up the floor-plan workspace. Furniture placement and saved layout options come next.</p>
+<div class="step"><span class="num">1</span><div><b>Import the plan</b><br>Choose a PNG, JPG or WebP image from your device. A screenshot or image export of the PDF works well.</div></div>
+<div class="step"><span class="num">2</span><div><b>Position the drawing</b><br>Drag to pan. Use the zoom controls, or pinch on a touch screen.</div></div>
+<div class="step"><span class="num">3</span><div><b>Set the scale</b><br>Choose two points on a known wall or dimension line, then enter the real-world length.</div></div>
+<hr>
+<h2>Scale calibration</h2><p id="calIntro">Load a floor plan first. Then start calibration.</p>
+<button class="primary" id="calibrate" disabled>Choose two points</button>
+<div id="calPanel" class="hidden">
+<div class="field"><label for="distance">Known distance (feet)</label><input id="distance" type="number" min="0.1" step="0.1" placeholder="e.g. 12.5"></div>
+<button class="primary" id="saveScale">Save scale</button>
+</div>
+<div id="calStatus" aria-live="polite"></div>
+<hr><h2>Saved layouts</h2>
+<p>Keep alternative furniture arrangements for this floor plan. Changes are saved automatically in this browser.</p>
+<div class="field"><label for="layoutSelect">Current layout</label><select id="layoutSelect" style="width:100%;padding:9px;border:1px solid #deded5;border-radius:8px;background:#fff"></select></div>
+<div class="field"><label for="layoutName">Layout name</label><input id="layoutName" type="text" maxlength="40" value="Layout 1"></div>
+<div class="furniture-tools">
+<button id="newLayout">＋ New layout</button><button id="duplicateLayout">Duplicate</button>
+<button id="saveLayoutName">Save name</button><button id="deleteLayout">Delete layout</button>
+</div>
+<div class="furniture-tools"><button id="exportBackup">↓ Export backup</button><button id="restoreBackup">↑ Restore backup</button><input id="backupFile" type="file" accept="application/json,.json" hidden></div>
+<div id="backupStatus" aria-live="polite" style="font-size:12px;color:#65705f;min-height:24px;line-height:1.4">Backup includes the floor plan, all layouts and scale calibration.</div>
+<div id="layoutStatus" style="font-size:12px;color:#65705f;min-height:24px;line-height:1.4">Layouts are stored on this device.</div>
+<hr><h2>Measurements</h2><p>Drag between two points in Ruler mode. Measurements remain on the floor plan until cleared.</p><button id="clearMeasurements" disabled>Clear all measurements</button><div id="measurementStatus" style="font-size:12px;color:#65705f;min-height:30px">Calibrate the floor plan to start measuring.</div><hr><h2>Architectural features</h2><p>Add doors and windows as a separate fixed-feature layer. Position and rotate symbols without affecting furniture.</p><div class="furniture-tools"><button data-feature="door">＋ Door</button><button data-feature="window">＋ Window</button></div><div id="selectedFeatureTools" class="hidden"><button id="rotateFeature">↻ Rotate 15°</button><button id="deleteFeature">Remove feature</button><div class="dimension-fields"><label>Width (ft)<input id="featureWidth" type="number" min="1" max="20" step="0.1"></label></div></div><div id="featureStatus" style="font-size:12px;color:#65705f;min-height:30px;line-height:1.4">Add a door or window after loading the floor plan.</div><hr><h2>Furniture library</h2><p>Add approximate furniture footprints to the plan. Select an item to move, rotate or remove it.</p>
+<div class="furniture-tools">
+<button data-furn="sofa">＋ Sofa</button><button data-furn="recliner">＋ Recliner</button>
+<div class="field" style="grid-column:1/-1;margin:2px 0"><label for="diningShape">Dining table shape</label><select id="diningShape" style="width:100%;padding:9px;border:1px solid #deded5;border-radius:8px;background:#fff"><option value="rectangular">Rectangular</option><option value="round">Round</option><option value="oval">Oval</option></select></div><button data-furn="dining">＋ Dining table</button><button data-furn="diningChair">＋ Dining chair</button><button data-furn="bed">＋ Bed</button>
+<button data-furn="desk">＋ Desk</button><button data-furn="chair">＋ Chair</button>
+</div>
+<div id="selectedTools" class="hidden"><button id="rotateF">↻ Rotate 15°</button><button id="deleteF">Remove</button><div class="dimension-fields"><label>Width (ft)<input id="itemWidth" type="number" min="0.5" max="30" step="0.1"></label><label>Depth (ft)<input id="itemDepth" type="number" min="0.5" max="30" step="0.1"></label></div><div class="measure-note" id="measureNote">Approximate default dimensions. Calibrate the plan for true-to-scale footprints.</div></div>
+<div id="furnStatus" style="font-size:12px;color:#65705f;min-height:30px;line-height:1.4">Import a plan to start adding furniture.</div>
+<hr><div style="font-size:11px;color:#8a8e84;line-height:1.5">Floor plan, furniture positions and scale are saved in this browser on this device. Use Export backup to transfer them to another device.</div>
+</aside>
+</main>
+<script>
+
+const furnitureLayer=document.querySelector('#furnitureLayer');
+const architectureLayer=document.querySelector('#architectureLayer');
+const calibrationLayer=document.querySelector('#calibrationLayer');
+const measurementLayer=document.querySelector('#measurementLayer');
+let measurements=[],rulerMode=false,measurementStart=null,measurementPreview=null,measurementEdit=null,nextMeasurementId=1;
+function renderMeasurements(){if(!plan.naturalWidth)return;measurementLayer.innerHTML='';measurementLayer.setAttribute('width',plan.naturalWidth);measurementLayer.setAttribute('height',plan.naturalHeight);measurementLayer.setAttribute('viewBox','0 0 '+plan.naturalWidth+' '+plan.naturalHeight);measurementLayer.style.cssText='position:absolute;left:0;top:0;z-index:5;width:'+plan.naturalWidth+'px;height:'+plan.naturalHeight+'px;pointer-events:none;transform-origin:0 0;transform:translate('+tx+'px,'+ty+'px) scale('+scale+')';const ns='http://www.w3.org/2000/svg';[...measurements,...(measurementPreview?[measurementPreview]:[])].forEach((m,i)=>{const preview=i===measurements.length;const line=document.createElementNS(ns,'line');line.setAttribute('x1',m.x1);line.setAttribute('y1',m.y1);line.setAttribute('x2',m.x2);line.setAttribute('y2',m.y2);line.setAttribute('stroke','#087c9b');line.setAttribute('stroke-width','3');if(preview)line.setAttribute('stroke-dasharray','8 6');measurementLayer.append(line);[[m.x1,m.y1],[m.x2,m.y2]].forEach(([x,y])=>{const c=document.createElementNS(ns,'circle');c.setAttribute('cx',x);c.setAttribute('cy',y);c.setAttribute('r','5');c.setAttribute('fill','#fff');c.setAttribute('stroke','#087c9b');c.setAttribute('stroke-width','2');measurementLayer.append(c);});const inches=Math.round(Math.hypot(m.x2-m.x1,m.y2-m.y1)*savedScale*12),label=Math.floor(inches/12)+"′ "+(inches%12)+'″',t=document.createElementNS(ns,'text');t.setAttribute('x',(m.x1+m.x2)/2);t.setAttribute('y',(m.y1+m.y2)/2-10);t.setAttribute('text-anchor','middle');t.setAttribute('font-size','22');t.setAttribute('font-weight','700');t.setAttribute('fill','#fff');t.setAttribute('stroke','#17485a');t.setAttribute('stroke-width','4');t.setAttribute('paint-order','stroke');t.textContent=label;measurementLayer.append(t);});document.querySelector('#clearMeasurements').disabled=!measurements.length;document.querySelector('#measurementStatus').textContent=measurements.length?measurements.length+' measurement(s) saved on this floor plan.':'No measurements yet. Choose Ruler and drag to add one.';}
+function setRulerMode(on){if(on&&!savedScale){document.querySelector('#measurementStatus').textContent='Calibrate the floor plan before measuring.';return;}rulerMode=!!on;measurementStart=null;measurementPreview=null;if(rulerMode){selectedFurniture=null;selectedFeature=null;dragFurniture=null;dragFeature=null;selectFurnitureUI();selectFeatureUI();furnitureLayer.classList.add('layer-inactive');architectureLayer.classList.add('layer-inactive');furnitureLayer.style.pointerEvents='none';architectureLayer.style.pointerEvents='none';document.querySelector('#layerFurniture').classList.remove('layer-active');document.querySelector('#layerArchitecture').classList.remove('layer-active');document.querySelector('#layerFurniture').setAttribute('aria-pressed','false');document.querySelector('#layerArchitecture').setAttribute('aria-pressed','false');}else setActiveLayer('furniture');document.querySelector('#rulerMode').classList.toggle('layer-active',rulerMode);document.querySelector('#viewStatus').textContent=rulerMode?'Ruler mode · drag to measure':'Editing furniture'+(savedScale?' · Scale calibrated':'');renderMeasurements();}
+document.querySelector('#rulerMode').addEventListener('click',()=>setRulerMode(!rulerMode));document.querySelector('#clearMeasurements').addEventListener('click',()=>{if(!measurements.length||!confirm('Clear all measurements from this floor plan?'))return;measurements=[];renderMeasurements();persistLayouts();});
+function renderCalibrationMarkers(){calibrationLayer.innerHTML='';if(!plan.naturalWidth)return;calibrationLayer.setAttribute('width',plan.naturalWidth);calibrationLayer.setAttribute('height',plan.naturalHeight);calibrationLayer.setAttribute('viewBox','0 0 '+plan.naturalWidth+' '+plan.naturalHeight);calibrationLayer.style.width=plan.naturalWidth+'px';calibrationLayer.style.height=plan.naturalHeight+'px';calibrationLayer.style.display='block';points.forEach((p,i)=>{const g=document.createElementNS('http://www.w3.org/2000/svg','g');const outer=document.createElementNS('http://www.w3.org/2000/svg','circle');outer.setAttribute('class','cal-point');outer.setAttribute('cx',p.x);outer.setAttribute('cy',p.y);outer.setAttribute('r',12);const core=document.createElementNS('http://www.w3.org/2000/svg','circle');core.setAttribute('class','cal-point-core');core.setAttribute('cx',p.x);core.setAttribute('cy',p.y);core.setAttribute('r',4);const label=document.createElementNS('http://www.w3.org/2000/svg','text');label.setAttribute('class','cal-point-label');label.setAttribute('x',p.x);label.setAttribute('y',p.y-19);label.textContent=String(i+1);g.append(outer,core,label);calibrationLayer.append(g);});}
+const furnitureTypes={
+ sofa:{label:'Sofa',w:220,h:90,widthFt:7,depthFt:3,fill:'#d8c9b6'},recliner:{label:'Recliner',w:90,h:100,widthFt:3,depthFt:3.2,fill:'#c9d3c3'},dining:{label:'Dining table',w:150,h:100,widthFt:5,depthFt:3.3,fill:'#d9c99d'},bed:{label:'Bed',w:160,h:210,widthFt:5,depthFt:6.7,fill:'#c5d3dc'},desk:{label:'Desk',w:130,h:65,widthFt:4,depthFt:2,fill:'#cbbda9'},chair:{label:'Chair',w:55,h:55,widthFt:1.8,depthFt:1.8,fill:'#d6d0c5'},diningChair:{label:'Dining chair',w:52,h:58,widthFt:1.7,depthFt:1.9,fill:'#c9b99f'}};
+let furniture=[],selectedFurniture=null,dragFurniture=null,nextFurnitureId=1;
+let architecturalFeatures=[],selectedFeature=null,dragFeature=null,nextFeatureId=1,activeLayer='furniture';
+let layouts=[],activeLayoutId=null,layoutCounter=1;
+let cropMode=false,cropStart=null,cropRect=null,originalImageUrl=null,preCropState=null;
+const layoutStoreKey='condoPlannerAuthTestLayouts';
+const authTestReadOnly=true;
+let sharedRole=null,sharedToken=null,sharedEtag=null,sharedUser=null;
+const authApi='https://condo-planner-auth-test.cathyron.workers.dev';
+const sharedApi=authApi+'/api/plan';
+const sharedTokenKey='condoPlannerAuthTestSessionToken';
+function storedSessionToken(){return localStorage.getItem(sharedTokenKey)||sessionStorage.getItem(sharedTokenKey)||null;}
+function clearStoredSession(){localStorage.removeItem(sharedTokenKey);sessionStorage.removeItem(sharedTokenKey);}
+function storeSessionToken(token,remember){clearStoredSession();(remember?localStorage:sessionStorage).setItem(sharedTokenKey,token);}
+function setSharedDisconnected(message){
+ sharedRole=null;sharedToken=null;sharedUser=null;sharedEtag=null;
+ document.body.classList.remove('viewer-mode');
+ document.querySelector('#sharedSave').disabled=true;
+ document.querySelector('#sharedReload').disabled=true;
+ document.querySelector('#sharedLogout').disabled=true;
+ document.querySelector('#sharedUsername').disabled=false;
+ document.querySelector('#sharedPassword').disabled=false;
+ document.querySelector('#sharedConnect').disabled=false;
+ document.querySelector('#sharedConnect').textContent='Sign in';
+ document.querySelector('#sharedStatus').textContent=message||'Not connected. Your device's local plan remains unchanged.';
+}
+function setSharedConnected(user){
+ sharedUser=user;sharedRole=user.role;
+ document.body.classList.toggle('viewer-mode',sharedRole==='viewer');
+ document.querySelector('#sharedSave').disabled=authTestReadOnly||sharedRole!=='editor';
+ document.querySelector('#sharedReload').disabled=false;
+ document.querySelector('#sharedLogout').disabled=false;
+ document.querySelector('#sharedUsername').disabled=true;
+ document.querySelector('#sharedPassword').value='';
+ document.querySelector('#sharedPassword').disabled=true;
+ document.querySelector('#sharedConnect').disabled=true;
+ document.querySelector('#sharedConnect').textContent='Signed in';
+}
+async function readJsonResponse(response,fallback){
+ let data={};try{data=await response.json();}catch(e){}
+ if(!response.ok){const error=new Error(data.error||fallback||'Request failed.');error.status=response.status;throw error;}
+ return data;
+}
+async function loadSharedPlan(){
+ const response=await fetch(sharedApi,{headers:{'Authorization':'Bearer '+sharedToken,'Accept':'application/json'},cache:'no-store'});
+ const data=await readJsonResponse(response,'Could not load the shared plan.');
+ sharedEtag=response.headers.get('ETag');
+ if(data.exists&&data.plan)return {loaded:true,role:data.role||sharedRole,plan:data.plan};
+ return {loaded:false,role:data.role||sharedRole,plan:null};
+}
+async function restoreSharedSession(){
+ const token=storedSessionToken();if(!token)return;
+ sharedToken=token;
+ try{
+  const response=await fetch(authApi+'/api/auth/me',{headers:{'Authorization':'Bearer '+token,'Accept':'application/json'},cache:'no-store'});
+  const me=await readJsonResponse(response,'Your session has expired. Please sign in again.');
+  setSharedConnected(me.user);
+  const result=await loadSharedPlan();
+  if(result.loaded){restoreBackupData(result.plan);document.querySelector('#sharedStatus').textContent='Welcome back, '+me.user.username+'. Shared plan loaded.';}
+  else document.querySelector('#sharedStatus').textContent='Welcome back, '+me.user.username+'. No shared plan has been published yet.';
+ }catch(e){clearStoredSession();setSharedDisconnected(e.status===401?'Your session has expired. Please sign in again.':'Could not restore your session: '+(e.message||String(e)));}
+}
+const planDbName='condoPlannerAuthTestDB',planStoreName='floorPlan';
+function openPlanDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open(planDbName,1);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(planStoreName))req.result.createObjectStore(planStoreName);};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
+async function savePersistentPlan(){if(!plan.naturalWidth)return;try{const canvas=document.createElement('canvas');canvas.width=plan.naturalWidth;canvas.height=plan.naturalHeight;canvas.getContext('2d').drawImage(plan,0,0);const record={dataUrl:canvas.toDataURL('image/png'),width:plan.naturalWidth,height:plan.naturalHeight,savedAt:Date.now()};const db=await openPlanDB();await new Promise((resolve,reject)=>{const tx=db.transaction(planStoreName,'readwrite');tx.objectStore(planStoreName).put(record,'current');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});db.close();document.querySelector('#backupStatus').textContent='Floor plan is saved on this device.';}catch(e){document.querySelector('#backupStatus').textContent='Floor plan is loaded, but browser storage could not save it.';}}
+async function loadPersistentPlan(){try{const db=await openPlanDB();const record=await new Promise((resolve,reject)=>{const tx=db.transaction(planStoreName,'readonly');const req=tx.objectStore(planStoreName).get('current');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});db.close();if(record&&record.dataUrl){plan.onload=initializeLoadedPlan;plan.src=record.dataUrl;return true;}}catch(e){console.warn('Persistent floor plan unavailable',e);}return false;}
+function initializeLoadedPlan(){plan.style.display='block';empty.classList.add('hidden');enable();savedScale=null;updateDrawing();try{const stored=JSON.parse(localStorage.getItem('condoPlannerAuthTestFurniture')||'null');if(stored&&stored.w===plan.naturalWidth&&stored.h===plan.naturalHeight){furniture=stored.items||[];furniture.forEach(x=>{const t=furnitureTypes[x.type];if(t){x.widthFt=x.widthFt||t.widthFt;x.depthFt=x.depthFt||t.depthFt;}});nextFurnitureId=Math.max(1,...furniture.map(x=>Number(x.id)+1));}const cal=JSON.parse(localStorage.getItem('condoPlannerAuthTestScale')||'null');savedScale=cal&&cal.w===plan.naturalWidth&&cal.h===plan.naturalHeight?cal.feetPerPixel:null;initializeLayouts();document.querySelector('#rulerMode').disabled=!savedScale;renderArchitecturalFeatures();renderFurniture();renderMeasurements();}catch(e){document.querySelector('#furnStatus').textContent='Furniture could not be loaded: '+(e&&e.message?e.message:String(e));}document.querySelector('#calStatus').textContent='';points=[];renderCalibrationMarkers();renderMeasurements();fit();document.querySelector('#backupStatus').textContent='Your floor plan is saved on this device and will reopen automatically.';}
+
+function layoutSnapshot(){return {items:JSON.parse(JSON.stringify(furniture)),feetPerPixel:savedScale||null};}
+function persistLayouts(){
+ if(!plan.naturalWidth)return;
+ const active=layouts.find(x=>x.id===activeLayoutId);
+ if(active){active.items=JSON.parse(JSON.stringify(furniture));active.feetPerPixel=savedScale||null;}
+ try{localStorage.setItem(layoutStoreKey,JSON.stringify({w:plan.naturalWidth,h:plan.naturalHeight,activeId:activeLayoutId,layouts,architecturalFeatures,measurements}));}catch(e){document.querySelector('#layoutStatus').textContent='Could not save layouts. Browser storage may be full.';}
+}
+function renderLayoutControls(){
+ const sel=document.querySelector('#layoutSelect');if(!sel)return;
+ sel.innerHTML='';
+ layouts.forEach(l=>{const o=document.createElement('option');o.value=l.id;o.textContent=l.name;sel.append(o);});
+ sel.value=activeLayoutId||'';
+ const active=layouts.find(x=>x.id===activeLayoutId);
+ document.querySelector('#layoutName').value=active?active.name:'';
+ document.querySelector('#deleteLayout').disabled=layouts.length<=1;
+}
+function activateLayout(id){
+ const target=layouts.find(x=>x.id===id);if(!target)return;
+ activeLayoutId=id;furniture=JSON.parse(JSON.stringify(target.items||[]));savedScale=target.feetPerPixel||null;
+ nextFurnitureId=Math.max(1,...furniture.map(x=>Number(x.id)+1));
+ try{localStorage.setItem('condoPlannerAuthTestScale',JSON.stringify({w:plan.naturalWidth,h:plan.naturalHeight,feetPerPixel:savedScale}));}catch(e){}
+ try{localStorage.setItem('condoPlannerAuthTestFurniture',JSON.stringify({w:plan.naturalWidth,h:plan.naturalHeight,items:furniture}));}catch(e){}
+ selectedFurniture=null;selectedFeature=null;renderArchitecturalFeatures();renderFurniture();renderMeasurements();renderLayoutControls();update();
+ document.querySelector('#layoutStatus').textContent='Switched to '+target.name+'.';
+}
+function initializeLayouts(){
+ let stored=null;try{stored=JSON.parse(localStorage.getItem(layoutStoreKey)||'null');}catch(e){}
+ if(stored&&stored.w===plan.naturalWidth&&stored.h===plan.naturalHeight&&Array.isArray(stored.layouts)&&stored.layouts.length){
+  layouts=stored.layouts;architecturalFeatures=Array.isArray(stored.architecturalFeatures)?stored.architecturalFeatures:[];measurements=Array.isArray(stored.measurements)?stored.measurements:[];nextMeasurementId=Math.max(1,...measurements.map(m=>Number(m.id)+1));nextFeatureId=Math.max(1,...architecturalFeatures.map(x=>Number(x.id)+1));activeLayoutId=stored.activeId&&layouts.some(x=>x.id===stored.activeId)?stored.activeId:layouts[0].id;
+  const active=layouts.find(x=>x.id===activeLayoutId);furniture=JSON.parse(JSON.stringify(active.items||[]));savedScale=active.feetPerPixel||null;
+ }else{
+  architecturalFeatures=[];selectedFeature=null;nextFeatureId=1;
+  layouts=[{id:'layout-'+Date.now(),name:'Layout 1',items:JSON.parse(JSON.stringify(furniture)),feetPerPixel:savedScale||null}];
+  activeLayoutId=layouts[0].id;layoutCounter=2;
+ }
+ layoutCounter=Math.max(layoutCounter,layouts.length+1);
+ renderLayoutControls();persistLayouts();
+}
+
+function buildBackupData(){
+ if(!plan.naturalWidth)throw new Error('Import a floor plan before creating a backup.');
+ persistLayouts();
+ const canvas=document.createElement('canvas');canvas.width=plan.naturalWidth;canvas.height=plan.naturalHeight;
+ canvas.getContext('2d').drawImage(plan,0,0);
+ return {format:'condo-planner-backup',version:1,createdAt:new Date().toISOString(),measurements:JSON.parse(JSON.stringify(measurements)),architecturalFeatures:JSON.parse(JSON.stringify(architecturalFeatures)),plan:{dataUrl:canvas.toDataURL('image/png'),width:plan.naturalWidth,height:plan.naturalHeight},activeLayoutId,layouts:JSON.parse(JSON.stringify(layouts)),feetPerPixel:savedScale||null};
+}
+function exportBackup(){
+ try{
+  const backup=buildBackupData();
+  const blob=new Blob([JSON.stringify(backup)],{type:'application/json'});
+  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='Condo-Planner-Backup-'+new Date().toISOString().slice(0,10)+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
+  document.querySelector('#backupStatus').textContent='Backup created. Keep the JSON file somewhere safe.';
+ }catch(e){document.querySelector('#backupStatus').textContent=e.message||'Backup could not be created. Check available device storage.';}
+}
+function restoreBackupData(data){
+ if(!data||data.format!=='condo-planner-backup'||data.version!==1||!data.plan||typeof data.plan.dataUrl!=='string'||!Array.isArray(data.layouts)||!data.layouts.length)throw new Error('This does not look like a valid Condo Planner backup.');
+ if(data.layouts.some(l=>!l||typeof l.id!=='string'||typeof l.name!=='string'||!Array.isArray(l.items)))throw new Error('The backup layout data is incomplete.');
+ const img=new Image();
+ img.onload=()=>{
+  layouts=JSON.parse(JSON.stringify(data.layouts));measurements=Array.isArray(data.measurements)?JSON.parse(JSON.stringify(data.measurements)):[];nextMeasurementId=Math.max(1,...measurements.map(m=>Number(m.id)+1));architecturalFeatures=Array.isArray(data.architecturalFeatures)?JSON.parse(JSON.stringify(data.architecturalFeatures)):[];nextFeatureId=Math.max(1,...architecturalFeatures.map(x=>Number(x.id)+1));selectedFeature=null;activeLayoutId=layouts.some(l=>l.id===data.activeLayoutId)?data.activeLayoutId:layouts[0].id;
+  const active=layouts.find(l=>l.id===activeLayoutId);furniture=JSON.parse(JSON.stringify(active.items||[]));savedScale=Number(active.feetPerPixel||data.feetPerPixel)||null;
+  plan.onload=()=>{
+   plan.style.display='block';empty.classList.add('hidden');enable();selectedFurniture=null;points=[];nextFurnitureId=Math.max(1,...layouts.flatMap(l=>(l.items||[]).map(x=>Number(x.id)+1)));
+   try{localStorage.removeItem('condoPlannerAuthTestCrop');localStorage.setItem('condoPlannerAuthTestScale',JSON.stringify({w:plan.naturalWidth,h:plan.naturalHeight,feetPerPixel:savedScale}));}catch(e){}
+   renderLayoutControls();updateDrawing();renderCalibrationMarkers();renderArchitecturalFeatures();renderFurniture();persistLayouts();savePersistentPlan();fit();
+   document.querySelector('#undoCrop').disabled=true;document.querySelector('#backupStatus').textContent='Backup restored successfully, including the floor plan and all saved layouts.';
+  };
+  plan.src=data.plan.dataUrl;
+ };
+ img.onerror=()=>{document.querySelector('#backupStatus').textContent='The floor plan image in this backup could not be opened.';};
+ img.src=data.plan.dataUrl;
+}
+
+async function connectSharedPlan(){
+ const username=document.querySelector('#sharedUsername').value.trim();
+ const password=document.querySelector('#sharedPassword').value;
+ if(!username||!password){document.querySelector('#sharedStatus').textContent='Enter your username and password first.';return;}
+ const status=document.querySelector('#sharedStatus'),connect=document.querySelector('#sharedConnect');
+ connect.disabled=true;status.textContent='Signing in securely…';
+ try{
+  const loginResponse=await fetch(authApi+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({username,password})});
+  const login=await readJsonResponse(loginResponse,'Sign-in failed.');
+  if(!login.token||!login.user)throw new Error('The sign-in response was incomplete.');
+  sharedToken=login.token;storeSessionToken(login.token,document.querySelector('#rememberCode').checked);
+  setSharedConnected(login.user);
+  const result=await loadSharedPlan();
+  if(result.loaded){
+   restoreBackupData(result.plan);
+   status.textContent=sharedRole==='viewer'?'Signed in as viewer. Shared plan loaded; editing is disabled.':'Signed in as editor. Shared plan loaded. Remember to save shared changes.';
+  }else if(sharedRole==='editor')status.textContent='Signed in as editor. No shared plan exists yet. Your current local plan is ready to publish.';
+  else status.textContent='Signed in as viewer, but the shared plan has not been published yet.';
+ }catch(e){
+  if(e.status===401||e.status===429){clearStoredSession();setSharedDisconnected(e.message||'Sign-in failed.');}
+  else if(sharedToken){clearStoredSession();setSharedDisconnected('Could not complete sign-in: '+(e.message||String(e)));}
+  else {connect.disabled=false;status.textContent='Could not sign in: '+(e.message||String(e));}
+ }
+}
+async function signOutSharedPlan(){
+ const token=sharedToken;
+ try{if(token)await fetch(authApi+'/api/auth/logout',{method:'POST',headers:{'Authorization':'Bearer '+token,'Accept':'application/json'}});}
+ catch(e){}
+ clearStoredSession();setSharedDisconnected('Signed out. Your device's local plan remains unchanged.');
+}
+async function saveSharedPlan(){
+ if(authTestReadOnly){document.querySelector('#sharedStatus').textContent='Saving is disabled in this read-only authentication test page.';return;}
+ if(sharedRole!=='editor'||!sharedToken)return;
+ const status=document.querySelector('#sharedStatus'),button=document.querySelector('#sharedSave');
+ if(!plan.naturalWidth){status.textContent='Load a floor plan before saving.';return;}
+ if(!confirm('Publish your current plan and layouts for Cathy to view?'))return;
+ button.disabled=true;status.textContent='Saving shared plan…';
+ try{
+  const backup=buildBackupData(),headers={'Authorization':'Bearer '+sharedToken,'Content-Type':'application/json'};
+  if(sharedEtag)headers['If-Match']=sharedEtag;
+  const response=await fetch(sharedApi,{method:'PUT',headers,body:JSON.stringify(backup)});
+  const data=await readJsonResponse(response,'Save failed.');
+  sharedEtag=response.headers.get('ETag');status.textContent='Shared plan saved successfully. Cathy can now sign in and view it.';
+ }catch(e){
+  if(e.status===401){clearStoredSession();setSharedDisconnected('Your session has expired. Please sign in again.');}
+  else status.textContent='Could not save shared plan: '+(e.message||String(e));
+ }finally{button.disabled=sharedRole!=='editor';}
+}
+async function reloadSharedPlan(){
+ if(!sharedToken)return;
+ const status=document.querySelector('#sharedStatus');status.textContent='Loading latest shared plan…';
+ try{
+  const result=await loadSharedPlan();
+  if(result.loaded){restoreBackupData(result.plan);status.textContent='Latest shared plan loaded.';}
+  else status.textContent='No shared plan has been published yet.';
+ }catch(e){
+  if(e.status===401){clearStoredSession();setSharedDisconnected('Your session has expired. Please sign in again.');}
+  else status.textContent='Could not reload: '+(e.message||String(e));
+ }
+}
+document.querySelector('#sharedLoginForm').addEventListener('submit',e=>{e.preventDefault();connectSharedPlan();});
+document.querySelector('#sharedLogout').addEventListener('click',signOutSharedPlan);
+document.querySelector('#sharedSave').addEventListener('click',saveSharedPlan);
+document.querySelector('#sharedReload').addEventListener('click',reloadSharedPlan);
+restoreSharedSession();
+
+document.querySelector('#exportBackup').addEventListener('click',exportBackup);
+document.querySelector('#restoreBackup').addEventListener('click',()=>document.querySelector('#backupFile').click());
+document.querySelector('#backupFile').addEventListener('change',async e=>{
+ const file=e.target.files&&e.target.files[0];if(!file)return;
+ if(!confirm('Restore this backup? It will replace the layouts currently stored in this browser.')){e.target.value='';return;}
+ try{const data=JSON.parse(await file.text());restoreBackupData(data);}
+ catch(err){document.querySelector('#backupStatus').textContent=err.message||'Could not read that backup file.';}
+ e.target.value='';
+});
+document.querySelector('#layoutSelect').addEventListener('change',e=>activateLayout(e.target.value));
+document.querySelector('#saveLayoutName').addEventListener('click',()=>{const l=layouts.find(x=>x.id===activeLayoutId),name=document.querySelector('#layoutName').value.trim();if(!l||!name){document.querySelector('#layoutStatus').textContent='Please enter a layout name.';return}l.name=name;persistLayouts();renderLayoutControls();document.querySelector('#layoutStatus').textContent='Name saved.';});
+document.querySelector('#newLayout').addEventListener('click',()=>{const n=layoutCounter++;const l={id:'layout-'+Date.now()+'-'+n,name:'Layout '+n,items:[],feetPerPixel:savedScale||null};layouts.push(l);activateLayout(l.id);});
+document.querySelector('#duplicateLayout').addEventListener('click',()=>{const src=layouts.find(x=>x.id===activeLayoutId);if(!src)return;const copy={id:'layout-'+Date.now()+'-'+layoutCounter++,name:src.name+' copy',items:JSON.parse(JSON.stringify(furniture)),feetPerPixel:savedScale||null};layouts.push(copy);activateLayout(copy.id);});
+document.querySelector('#deleteLayout').addEventListener('click',()=>{if(layouts.length<=1)return;if(!confirm('Delete this layout? This cannot be undone.'))return;layouts=layouts.filter(x=>x.id!==activeLayoutId);activateLayout(layouts[0].id);persistLayouts();});
+function setActiveLayer(layer){rulerMode=false;measurementStart=null;measurementPreview=null;document.querySelector('#rulerMode').classList.remove('layer-active');const nextLayer=layer==='architecture'?'architecture':'furniture';if(nextLayer!==activeLayer){selectedFurniture=null;selectedFeature=null;dragFurniture=null;dragFeature=null;selectFurnitureUI();selectFeatureUI();if(plan.naturalWidth){renderFurniture();renderArchitecturalFeatures();}}activeLayer=nextLayer;architectureLayer.classList.toggle('layer-inactive',activeLayer!=='architecture');furnitureLayer.classList.toggle('layer-inactive',activeLayer!=='furniture');architectureLayer.style.pointerEvents=activeLayer==='architecture'?'auto':'none';furnitureLayer.style.pointerEvents=activeLayer==='furniture'?'auto':'none';const fb=document.querySelector('#layerFurniture'),ab=document.querySelector('#layerArchitecture');fb.classList.toggle('layer-active',activeLayer==='furniture');ab.classList.toggle('layer-active',activeLayer==='architecture');fb.setAttribute('aria-pressed',String(activeLayer==='furniture'));ab.setAttribute('aria-pressed',String(activeLayer==='architecture'));document.querySelector('#viewStatus').textContent='Editing '+(activeLayer==='furniture'?'furniture':'architectural features')+(savedScale?' · Scale calibrated':'');}
+ document.querySelector('#layerFurniture').addEventListener('click',()=>setActiveLayer('furniture'));document.querySelector('#layerArchitecture').addEventListener('click',()=>setActiveLayer('architecture'));
+ function featureWidth(item){return savedScale?item.widthFt/savedScale:(item.type==='door'?90:120);}
+function selectFeatureUI(){const item=architecturalFeatures.find(x=>x.id===selectedFeature),panel=document.querySelector('#selectedFeatureTools');panel.classList.toggle('hidden',!item);if(item)document.querySelector('#featureWidth').value=item.widthFt;}
+function renderArchitecturalFeatures(){if(!plan.naturalWidth)return;architectureLayer.innerHTML='';architecturalFeatures.forEach(item=>{const w=featureWidth(item),g=document.createElementNS('http://www.w3.org/2000/svg','g');g.setAttribute('class','arch-feature'+(item.id===selectedFeature?' selected':''));g.dataset.id=item.id;g.setAttribute('transform','translate('+item.x+' '+item.y+') rotate('+item.rotation+')');if(item.type==='door'){const hit=document.createElementNS('http://www.w3.org/2000/svg','path');hit.setAttribute('d','M 0 0 L '+w+' 0 M '+w+' 0 A '+w+' '+w+' 0 0 1 0 '+w);hit.setAttribute('fill','none');hit.setAttribute('stroke','transparent');hit.setAttribute('stroke-width','40');hit.setAttribute('pointer-events','stroke');g.append(hit);const arc=document.createElementNS('http://www.w3.org/2000/svg','path');arc.setAttribute('class','feature-arc');arc.setAttribute('d','M '+w+' 0 A '+w+' '+w+' 0 0 1 0 '+w);const leaf=document.createElementNS('http://www.w3.org/2000/svg','line');leaf.setAttribute('class','feature-line');leaf.setAttribute('x1','0');leaf.setAttribute('y1','0');leaf.setAttribute('x2',w);leaf.setAttribute('y2','0');g.append(arc,leaf);}else{const hit=document.createElementNS('http://www.w3.org/2000/svg','line');hit.setAttribute('x1','0');hit.setAttribute('y1','0');hit.setAttribute('x2',w);hit.setAttribute('y2','0');hit.setAttribute('stroke','transparent');hit.setAttribute('stroke-width','40');hit.setAttribute('pointer-events','stroke');g.append(hit);[-5,5].forEach(y=>{const line=document.createElementNS('http://www.w3.org/2000/svg','line');line.setAttribute('class','feature-line');line.setAttribute('x1','0');line.setAttribute('y1',y);line.setAttribute('x2',w);line.setAttribute('y2',y);g.append(line);});}architectureLayer.append(g);g.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();selectedFeature=item.id;architectureLayer.querySelectorAll('.arch-feature').forEach(el=>el.classList.toggle('selected',Number(el.dataset.id)===selectedFeature));dragFeature={id:item.id,pointerId:e.pointerId,startX:e.clientX,startY:e.clientY,x:item.x,y:item.y};selectFeatureUI();});});selectFeatureUI();document.querySelector('#featureStatus').textContent=selectedFeature===null?'Doors and windows are stored separately from furniture and shared by all layouts.':'Selected: '+(architecturalFeatures.find(x=>x.id===selectedFeature)?.type==='door'?'Door':'Window')+'. Drag anywhere on the symbol to position; rotate below.';}
+if(!window.__archDragInstalled){window.__archDragInstalled=true;window.addEventListener('pointermove',e=>{if(!dragFeature||dragFeature.pointerId!==e.pointerId)return;const item=architecturalFeatures.find(x=>x.id===dragFeature.id);if(!item)return;e.preventDefault();item.x=dragFeature.x+(e.clientX-dragFeature.startX)/scale;item.y=dragFeature.y+(e.clientY-dragFeature.startY)/scale;const g=architectureLayer.querySelector('.arch-feature[data-id="'+item.id+'"]');if(g)g.setAttribute('transform','translate('+item.x+' '+item.y+') rotate('+item.rotation+')');},{passive:false});const finish=e=>{if(!dragFeature||dragFeature.pointerId!==e.pointerId)return;dragFeature=null;persistLayouts();};window.addEventListener('pointerup',finish);window.addEventListener('pointercancel',finish);}
+function itemSize(item){const t=furnitureTypes[item.type];return savedScale?{w:item.widthFt/savedScale,h:item.depthFt/savedScale}:{w:t.w,h:t.h}}
+function saveFurniture(){try{localStorage.setItem('condoPlannerAuthTestFurniture',JSON.stringify({w:plan.naturalWidth,h:plan.naturalHeight,items:furniture}))}catch(e){}persistLayouts();}
+function selectFurnitureUI(){const item=furniture.find(x=>x.id===selectedFurniture),panel=document.querySelector('#selectedTools');panel.classList.toggle('hidden',!item);if(!item)return;document.querySelector('#itemWidth').value=item.widthFt;document.querySelector('#itemDepth').value=item.depthFt;document.querySelector('#measureNote').textContent=savedScale?'True-to-scale footprint using the calibrated plan.':'Approximate footprint until you calibrate the floor plan.'}
+function renderFurniture(){
+ if(!plan.naturalWidth)return;
+ updateDrawing();
+ furnitureLayer.innerHTML='';
+ const ns='http://www.w3.org/2000/svg';
+ const add=(g,tag,attrs)=>{const el=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>el.setAttribute(k,String(v)));g.append(el);return el;};
+ furniture.forEach(item=>{
+  const t=furnitureTypes[item.type],s=itemSize(item),g=document.createElementNS(ns,'g');
+  g.setAttribute('class','furn'+(item.id===selectedFurniture?' selected':''));
+  g.dataset.id=item.id;
+  g.setAttribute('transform','translate('+item.x+' '+item.y+') rotate('+item.rotation+' '+s.w/2+' '+s.h/2+')');
+  const w=s.w,h=s.h,stroke=item.id===selectedFurniture?'#b16b35':'#687565';
+  const roundTable=item.type==='dining'&&item.shape==='round',ovalTable=item.type==='dining'&&item.shape==='oval';
+  const body=add(g,(roundTable||ovalTable)?'ellipse':'rect',(roundTable||ovalTable)?{class:'body',cx:w/2,cy:h/2,rx:w*.47,ry:h*.47,fill:t.fill,'fill-opacity':'.72',stroke,'stroke-width':item.id===selectedFurniture?3:1.5}:{class:'body',x:1,y:1,width:Math.max(1,w-2),height:Math.max(1,h-2),rx:Math.min(9,w*.08,h*.08),fill:t.fill,'fill-opacity':'.72',stroke,'stroke-width':item.id===selectedFurniture?3:1.5});
+  const detail=(tag,attrs)=>add(g,tag,{...attrs,class:((attrs.class||'')+' detail').trim()});
+  const line=(x1,y1,x2,y2,sw=2)=>detail('line',{x1,y1,x2,y2,stroke:'#596656','stroke-width':sw,'stroke-linecap':'round'});
+  if(item.type==='sofa'){
+   detail('rect',{x:w*.06,y:h*.06,width:w*.88,height:h*.25,rx:Math.min(8,h*.12),fill:'#9d8d79'});
+   detail('rect',{x:w*.06,y:h*.31,width:w*.88,height:h*.63,rx:Math.min(10,h*.14),fill:'#e8dfd2',stroke:'#9b8b77','stroke-width':1.3});
+   detail('rect',{x:w*.06,y:h*.31,width:w*.13,height:h*.63,rx:5,fill:'#c2b29e'});
+   detail('rect',{x:w*.81,y:h*.31,width:w*.13,height:h*.63,rx:5,fill:'#c2b29e'});
+   for(let i=0;i<3;i++)detail('rect',{x:w*(.22+i*.2),y:h*.37,width:w*.18,height:h*.5,rx:5,fill:'#d4c5b2',stroke:'#a99a86','stroke-width':1});
+  }else if(item.type==='recliner'){
+   detail('rect',{x:w*.2,y:h*.06,width:w*.6,height:h*.28,rx:Math.min(8,w*.1),fill:'#9eaa98',stroke:'#687565','stroke-width':1.2});
+   detail('rect',{x:w*.18,y:h*.34,width:w*.64,height:h*.39,rx:Math.min(8,w*.1),fill:'#e0e5dc',stroke:'#879482','stroke-width':1.2});
+   detail('rect',{x:w*.04,y:h*.3,width:w*.16,height:h*.55,rx:5,fill:'#aebba8'});
+   detail('rect',{x:w*.8,y:h*.3,width:w*.16,height:h*.55,rx:5,fill:'#aebba8'});
+   detail('rect',{x:w*.2,y:h*.76,width:w*.6,height:h*.17,rx:4,fill:'#9eaa98',stroke:'#687565','stroke-width':1.2});
+   line(w*.5,h*.35,w*.5,h*.7,1);
+  }else if(item.type==='dining'){
+   if(item.shape==='round'||item.shape==='oval'){
+    detail('ellipse',{cx:w/2,cy:h/2,rx:w*.43,ry:h*.43,fill:'#d8c29a',stroke:'#927a55','stroke-width':2});
+    detail('ellipse',{cx:w/2,cy:h/2,rx:w*.37,ry:h*.37,fill:'none',stroke:'#b39a70','stroke-width':1.2});
+    detail('ellipse',{cx:w/2,cy:h/2,rx:w*.075,ry:h*.075,fill:'#a98d63',stroke:'#786344','stroke-width':1.2});
+   }else{
+    const rx=Math.min(w*.09,h*.14);
+    detail('rect',{x:w*.07,y:h*.08,width:w*.86,height:h*.84,rx,fill:'#a98d63',stroke:'#786344','stroke-width':2});
+    detail('rect',{x:w*.105,y:h*.12,width:w*.79,height:h*.76,rx:Math.min(7,w*.06),fill:'#d8c29a',stroke:'#b39a70','stroke-width':1.1});
+    detail('path',{d:'M '+(w*.16)+' '+(h*.32)+' Q '+(w*.48)+' '+(h*.25)+' '+(w*.84)+' '+(h*.31),fill:'none',stroke:'#b79e75','stroke-width':1.1});
+    detail('path',{d:'M '+(w*.16)+' '+(h*.68)+' Q '+(w*.52)+' '+(h*.74)+' '+(w*.84)+' '+(h*.66),fill:'none',stroke:'#b79e75','stroke-width':1.1});
+   }
+  }else if(item.type==='diningChair'){
+   detail('rect',{x:w*.2,y:h*.05,width:w*.6,height:h*.27,rx:Math.min(6,w*.1),fill:'#9f8b6d',stroke:'#76644e','stroke-width':1.3});
+   detail('rect',{x:w*.12,y:h*.3,width:w*.76,height:h*.62,rx:Math.min(7,w*.12),fill:'#e4d8c5',stroke:'#9d8d76','stroke-width':1.3});
+   detail('rect',{x:w*.19,y:h*.37,width:w*.62,height:h*.48,rx:4,fill:'#d2c1a7',stroke:'#a9977c','stroke-width':.9});
+  }else if(item.type==='bed'){
+   detail('rect',{x:w*.06,y:h*.04,width:w*.88,height:h*.19,rx:4,fill:'#9aa9b2',stroke:'#647783','stroke-width':1.3});
+   detail('rect',{x:w*.09,y:h*.24,width:w*.82,height:h*.7,rx:6,fill:'#eef1f1',stroke:'#87969d','stroke-width':1.2});
+   detail('rect',{x:w*.14,y:h*.28,width:w*.32,height:h*.17,rx:5,fill:'#fff',stroke:'#aab5ba','stroke-width':1});
+   detail('rect',{x:w*.54,y:h*.28,width:w*.32,height:h*.17,rx:5,fill:'#fff',stroke:'#aab5ba','stroke-width':1});
+   detail('path',{d:'M '+(w*.1)+' '+(h*.53)+' Q '+(w*.5)+' '+(h*.46)+' '+(w*.9)+' '+(h*.53)+' L '+(w*.9)+' '+(h*.91)+' L '+(w*.1)+' '+(h*.91)+' Z',fill:'#c5d3dc',stroke:'#93a5af','stroke-width':1});
+  }else if(item.type==='desk'){
+   detail('rect',{x:w*.07,y:h*.08,width:w*.86,height:h*.84,rx:5,fill:'#d8c7ae',stroke:'#927f67','stroke-width':1.4});
+   detail('rect',{x:w*.32,y:h*.13,width:w*.36,height:h*.22,rx:3,fill:'#65716e',stroke:'#46534e','stroke-width':1.2});
+   detail('rect',{x:w*.43,y:h*.35,width:w*.14,height:h*.04,fill:'#8b9187'});
+   detail('rect',{x:w*.39,y:h*.68,width:w*.22,height:h*.18,rx:4,fill:'#c4c9c1',stroke:'#778078','stroke-width':1});
+  }else if(item.type==='chair'){
+   detail('rect',{x:w*.17,y:h*.06,width:w*.66,height:h*.22,rx:Math.min(6,w*.1),fill:'#a99e8d',stroke:'#777064','stroke-width':1.2});
+   detail('rect',{x:w*.12,y:h*.3,width:w*.76,height:h*.64,rx:Math.min(7,w*.12),fill:'#e2ddd3',stroke:'#999184','stroke-width':1.2});
+   detail('rect',{x:w*.07,y:h*.34,width:w*.12,height:h*.5,rx:3,fill:'#b9b0a2'});
+   detail('rect',{x:w*.81,y:h*.34,width:w*.12,height:h*.5,rx:3,fill:'#b9b0a2'});
+  }
+  furnitureLayer.append(g);
+  g.addEventListener('pointerdown',e=>{
+   e.stopPropagation();selectedFurniture=item.id;
+   furnitureLayer.querySelectorAll('.furn').forEach(el=>{const chosen=Number(el.dataset.id)===selectedFurniture;el.classList.toggle('selected',chosen);const b=el.querySelector('.body');if(b){b.setAttribute('stroke',chosen?'#b16b35':'#687565');b.setAttribute('stroke-width',chosen?3:1.5);}});
+   dragFurniture={id:item.id,startX:e.clientX,startY:e.clientY,x:item.x,y:item.y};selectFurnitureUI();g.setPointerCapture(e.pointerId);
+  });
+  g.addEventListener('pointermove',e=>{if(!dragFurniture||dragFurniture.id!==item.id)return;const dx=(e.clientX-dragFurniture.startX)/scale,dy=(e.clientY-dragFurniture.startY)/scale;item.x=dragFurniture.x+dx;item.y=dragFurniture.y+dy;g.setAttribute('transform','translate('+item.x+' '+item.y+') rotate('+item.rotation+' '+w/2+' '+h/2+')');});
+  g.addEventListener('pointerup',()=>{dragFurniture=null;saveFurniture();});
+  g.addEventListener('pointercancel',()=>{dragFurniture=null;saveFurniture();});
+ });
+ selectFurnitureUI();
+ document.querySelector('#furnStatus').textContent=selectedFurniture===null?'Choose a furniture item above, then drag it into position.':'Selected: '+furnitureTypes[furniture.find(x=>x.id===selectedFurniture)?.type]?.label+'. Drag to move; rotate or adjust dimensions below.';
+}
+document.querySelectorAll('[data-furn]').forEach(btn=>btn.addEventListener('click',()=>{try{if(!plan.naturalWidth){document.querySelector('#furnStatus').textContent='Import the floor plan first.';return}setActiveLayer('furniture');const type=btn.dataset.furn,t=furnitureTypes[type],shape=type==='dining'?document.querySelector('#diningShape').value:'',widthFt=type==='dining'?(shape==='round'?4.5:shape==='oval'?6:5):t.widthFt,depthFt=type==='dining'?(shape==='round'?4.5:shape==='oval'?3.5:3.3):t.depthFt,w=savedScale?widthFt/savedScale:(type==='dining'?(shape==='round'?135:shape==='oval'?180:150):t.w),h=savedScale?depthFt/savedScale:(type==='dining'?(shape==='round'?135:shape==='oval'?105:100):t.h),item={id:nextFurnitureId++,type,shape:shape||undefined,x:Math.max(0,plan.naturalWidth/2-w/2),y:Math.max(0,plan.naturalHeight/2-h/2),rotation:0,widthFt,depthFt};furniture.push(item);selectedFurniture=item.id;renderFurniture();saveFurniture()}catch(e){document.querySelector('#furnStatus').textContent='Could not add furniture: '+(e&&e.message?e.message:String(e));}}));
+document.querySelectorAll('[data-feature]').forEach(btn=>btn.addEventListener('click',()=>{if(!plan.naturalWidth){document.querySelector('#featureStatus').textContent='Import the floor plan first.';return;}setActiveLayer('architecture');const type=btn.dataset.feature,item={id:nextFeatureId++,type,x:plan.naturalWidth/2,y:plan.naturalHeight/2,rotation:0,widthFt:type==='door'?3:4};architecturalFeatures.push(item);selectedFeature=item.id;renderArchitecturalFeatures();persistLayouts();}));
+document.querySelector('#rotateFeature').onclick=()=>{const item=architecturalFeatures.find(x=>x.id===selectedFeature);if(item){item.rotation=(item.rotation+15)%360;renderArchitecturalFeatures();persistLayouts();}};
+document.querySelector('#deleteFeature').onclick=()=>{architecturalFeatures=architecturalFeatures.filter(x=>x.id!==selectedFeature);selectedFeature=null;renderArchitecturalFeatures();persistLayouts();};
+document.querySelector('#featureWidth').addEventListener('change',e=>{const item=architecturalFeatures.find(x=>x.id===selectedFeature),v=Number(e.target.value);if(item&&v>=1&&v<=20){item.widthFt=v;renderArchitecturalFeatures();persistLayouts();}});
+document.querySelector('#rotateF').onclick=()=>{const item=furniture.find(x=>x.id===selectedFurniture);if(item){item.rotation=(item.rotation+15)%360;renderFurniture();saveFurniture()}};
+document.querySelector('#deleteF').onclick=()=>{furniture=furniture.filter(x=>x.id!==selectedFurniture);selectedFurniture=null;renderFurniture();saveFurniture()};
+function updateItemDimension(which,value){const item=furniture.find(x=>x.id===selectedFurniture),v=Number(value);if(!item||!(v>=.5&&v<=30))return;item[which]=v;renderFurniture();saveFurniture()}
+document.querySelector('#itemWidth').addEventListener('change',e=>updateItemDimension('widthFt',e.target.value));document.querySelector('#itemDepth').addEventListener('change',e=>updateItemDimension('depthFt',e.target.value));
+function updateDrawing(){if(!plan.naturalWidth)return;architectureLayer.setAttribute('width',plan.naturalWidth);architectureLayer.setAttribute('height',plan.naturalHeight);architectureLayer.setAttribute('viewBox','0 0 '+plan.naturalWidth+' '+plan.naturalHeight);architectureLayer.style.position='absolute';architectureLayer.style.zIndex='4';architectureLayer.style.left='0';architectureLayer.style.top='0';architectureLayer.style.width=plan.naturalWidth+'px';architectureLayer.style.height=plan.naturalHeight+'px';architectureLayer.style.display='block';architectureLayer.style.transform='translate('+tx+'px,'+ty+'px) scale('+scale+')';measurementLayer.style.transform='translate('+tx+'px,'+ty+'px) scale('+scale+')';calibrationLayer.setAttribute('width',plan.naturalWidth);calibrationLayer.setAttribute('height',plan.naturalHeight);calibrationLayer.setAttribute('viewBox','0 0 '+plan.naturalWidth+' '+plan.naturalHeight);calibrationLayer.style.position='absolute';calibrationLayer.style.left='0';calibrationLayer.style.top='0';calibrationLayer.style.width=plan.naturalWidth+'px';calibrationLayer.style.height=plan.naturalHeight+'px';calibrationLayer.style.display='block';furnitureLayer.setAttribute('width',plan.naturalWidth);furnitureLayer.setAttribute('height',plan.naturalHeight);furnitureLayer.setAttribute('viewBox','0 0 '+plan.naturalWidth+' '+plan.naturalHeight);furnitureLayer.style.position='absolute';furnitureLayer.style.left='0';furnitureLayer.style.top='0';furnitureLayer.style.zIndex='3';furnitureLayer.style.width=plan.naturalWidth+'px';furnitureLayer.style.height=plan.naturalHeight+'px';furnitureLayer.style.display='block';furnitureLayer.style.visibility='visible';furnitureLayer.style.transform='translate('+tx+'px,'+ty+'px) scale('+scale+')';}
+const cropSelection=document.querySelector('#cropSelection');
+const file=document.querySelector('#file'),plan=document.querySelector('#plan'),stage=document.querySelector('#stage'),empty=document.querySelector('#empty'),wrap=document.querySelector('#stageWrap'),status=document.querySelector('#viewStatus');
+const controls=['zoomOut','zoomIn','fit','flipHorizontal','flipVertical','reset','calibrate'].map(id=>document.getElementById(id));
+let scale=1,tx=0,ty=0,drag=null,calMode=false,points=[],savedScale=null,objectUrl=null;
+function update(){const transform='translate('+tx+'px,'+ty+'px) scale('+scale+')';measurementLayer.style.transformOrigin='0 0';measurementLayer.style.transform=transform;architectureLayer.style.transformOrigin='0 0';architectureLayer.style.transform=transform;plan.style.transformOrigin='0 0';calibrationLayer.style.transformOrigin='0 0';furnitureLayer.style.transformOrigin='0 0';plan.style.transform=transform;calibrationLayer.style.transform=transform;furnitureLayer.style.transform=transform;status.textContent='Plan fixed in workspace'+(savedScale?' · Scale calibrated':'');}
+function enable(){controls.forEach(x=>x.disabled=false);document.querySelector('#crop').disabled=false;document.querySelector('#rulerMode').disabled=!savedScale}
+function setCropMode(on){cropMode=on;cropStart=null;cropRect=null;cropSelection.style.display='none';document.querySelector('#crop').textContent=on?'Cancel crop':'Crop plan';document.querySelector('#cropHint').textContent=on?'Drag a rectangle around the area to keep.':'';}
+function cropItemSize(it){const t=furnitureTypes[it.type];return savedScale?{w:it.widthFt/savedScale,h:it.depthFt/savedScale}:{w:t.w,h:t.h};}
+function finishCrop(){
+ if(!cropRect||cropRect.w<30||cropRect.h<30){document.querySelector('#cropHint').textContent='Select a larger area, or cancel cropping.';return;}
+ const pr=plan.getBoundingClientRect(),x=Math.max(0,(cropRect.x-pr.left)/scale),y=Math.max(0,(cropRect.y-pr.top)/scale),w=Math.min(plan.naturalWidth-x,cropRect.w/scale),h=Math.min(plan.naturalHeight-y,cropRect.h/scale);
+ if(w<20||h<20)return;
+ const canvas=document.createElement('canvas');canvas.width=Math.round(w);canvas.height=Math.round(h);canvas.getContext('2d').drawImage(plan,Math.round(x),Math.round(y),canvas.width,canvas.height,0,0,canvas.width,canvas.height);
+ if(!originalImageUrl)originalImageUrl=objectUrl;
+ if(!preCropState)preCropState={layouts:JSON.parse(JSON.stringify(layouts)),furniture:JSON.parse(JSON.stringify(furniture)),architecturalFeatures:JSON.parse(JSON.stringify(architecturalFeatures)),savedScale,activeLayoutId};
+ architecturalFeatures=architecturalFeatures.filter(it=>it.x+featureWidth(it)>x&&it.y+featureWidth(it)>y&&it.x<x+w&&it.y<y+h).map(it=>({...it,x:it.x-x,y:it.y-y}));
+ layouts.forEach(l=>{l.items=(l.items||[]).filter(it=>it.x+cropItemSize(it).w>x&&it.y+cropItemSize(it).h>y&&it.x<x+w&&it.y<y+h).map(it=>({...it,x:it.x-x,y:it.y-y}));});
+ furniture=furniture.filter(it=>it.x+cropItemSize(it).w>x&&it.y+cropItemSize(it).h>y&&it.x<x+w&&it.y<y+h).map(it=>({...it,x:it.x-x,y:it.y-y}));
+ plan.onload=()=>{points=[];renderCalibrationMarkers();updateDrawing();renderArchitecturalFeatures();renderFurniture();persistLayouts();savePersistentPlan();try{localStorage.setItem('condoPlannerAuthTestScale',JSON.stringify({w:plan.naturalWidth,h:plan.naturalHeight,feetPerPixel:savedScale}))}catch(e){}document.querySelector('#undoCrop').disabled=false;document.querySelector('#cropHint').textContent='Crop applied. Undo is available until you reload or import another plan.';fit();};
+ const croppedData=canvas.toDataURL('image/png');try{localStorage.setItem('condoPlannerAuthTestCrop',JSON.stringify({fileName:document.querySelector('#file').files[0]?.name||'',fileSize:document.querySelector('#file').files[0]?.size||0,dataUrl:croppedData}));}catch(e){document.querySelector('#cropHint').textContent='Crop applied for this session, but browser storage could not save the cropped image.';}plan.src=croppedData;setCropMode(false);
+}
+document.querySelector('#crop').addEventListener('click',()=>{if(cropMode){setCropMode(false);return;}if(!plan.naturalWidth)return;setCropMode(true);});
+document.querySelector('#undoCrop').addEventListener('click',()=>{if(!preCropState||!originalImageUrl)return;layouts=JSON.parse(JSON.stringify(preCropState.layouts));furniture=JSON.parse(JSON.stringify(preCropState.furniture));architecturalFeatures=JSON.parse(JSON.stringify(preCropState.architecturalFeatures||[]));selectedFeature=null;savedScale=preCropState.savedScale;activeLayoutId=preCropState.activeLayoutId;plan.onload=()=>{points=[];renderCalibrationMarkers();renderLayoutControls();updateDrawing();renderArchitecturalFeatures();renderFurniture();persistLayouts();try{localStorage.setItem('condoPlannerAuthTestScale',JSON.stringify({w:plan.naturalWidth,h:plan.naturalHeight,feetPerPixel:savedScale}))}catch(e){}document.querySelector('#undoCrop').disabled=true;preCropState=null;originalImageUrl=null;savePersistentPlan();fit();};try{localStorage.removeItem('condoPlannerAuthTestCrop')}catch(e){}plan.src=originalImageUrl;});
+function fit(){if(!plan.naturalWidth)return;const r=wrap.getBoundingClientRect();scale=Math.min((r.width-32)/plan.naturalWidth,(r.height-32)/plan.naturalHeight);tx=(r.width-plan.naturalWidth*scale)/2;ty=(r.height-plan.naturalHeight*scale)/2;update()}
+function flipPlan(axis){
+ if(!plan.naturalWidth)return;
+ const direction=axis==='horizontal'?'left to right':'top to bottom';
+ if(!confirm('Flip the floor plan '+direction+'?\n\nThis will remove all furniture from every saved layout. This cannot be undone.'))return;
+ const width=plan.naturalWidth,height=plan.naturalHeight;
+ const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+ const ctx=canvas.getContext('2d');
+ if(axis==='horizontal'){ctx.translate(width,0);ctx.scale(-1,1);}else{ctx.translate(0,height);ctx.scale(1,-1);}
+ ctx.drawImage(plan,0,0);
+ const dataUrl=canvas.toDataURL('image/png');
+ layouts.forEach(layout=>{layout.items=[];});
+ if(axis==='horizontal')architecturalFeatures.forEach(item=>{item.x=width-item.x-featureWidth(item);item.rotation=(180-item.rotation+360)%360;});else architecturalFeatures.forEach(item=>{item.y=height-item.y-featureWidth(item);item.rotation=(360-item.rotation)%360;});
+ furniture=[];selectedFurniture=null;dragFurniture=null;points=[];
+ setCropMode(false);originalImageUrl=null;preCropState=null;
+ document.querySelector('#undoCrop').disabled=true;
+ plan.onload=()=>{
+  plan.style.display='block';empty.classList.add('hidden');
+  updateDrawing();renderCalibrationMarkers();renderArchitecturalFeatures();renderFurniture();persistLayouts();savePersistentPlan();
+  try{
+   localStorage.setItem('condoPlannerAuthTestFurniture',JSON.stringify({w:plan.naturalWidth,h:plan.naturalHeight,items:[]}));
+   localStorage.setItem('condoPlannerAuthTestScale',JSON.stringify({w:plan.naturalWidth,h:plan.naturalHeight,feetPerPixel:savedScale}));
+   const sourceFile=file.files&&file.files[0];
+   if(sourceFile)localStorage.setItem('condoPlannerAuthTestCrop',JSON.stringify({fileName:sourceFile.name,fileSize:sourceFile.size,dataUrl}));
+  }catch(e){}
+  fit();document.querySelector('#layoutStatus').textContent='Floor plan flipped '+direction+'. All saved furniture placements were cleared.';
+ };
+ plan.src=dataUrl;
+}
+document.querySelector('#flipHorizontal').addEventListener('click',()=>flipPlan('horizontal'));
+document.querySelector('#flipVertical').addEventListener('click',()=>flipPlan('vertical'));
+window.addEventListener('resize',()=>{if(plan.naturalWidth)fit()});
+if(typeof ResizeObserver!=='undefined'){const workspaceObserver=new ResizeObserver(()=>{if(plan.naturalWidth)fit()});workspaceObserver.observe(wrap);}
+file.addEventListener('change',()=>{const f=file.files&&file.files[0];if(!f)return;if(objectUrl)URL.revokeObjectURL(objectUrl);objectUrl=URL.createObjectURL(f);originalImageUrl=null;preCropState=null;document.querySelector('#undoCrop').disabled=true;let importSource=objectUrl;try{const savedCrop=JSON.parse(localStorage.getItem('condoPlannerAuthTestCrop')||'null');if(savedCrop&&savedCrop.fileName===f.name&&savedCrop.fileSize===f.size&&savedCrop.dataUrl)importSource=savedCrop.dataUrl;}catch(e){}plan.onload=()=>{initializeLoadedPlan();savePersistentPlan();};plan.src=importSource});
+document.querySelector('#zoomIn').disabled=true;document.querySelector('#zoomOut').disabled=true;document.querySelector('#reset').disabled=true;
+document.querySelector('#fit').onclick=fit;
+
+function zoomAtCenter(factor){if(!plan.naturalWidth)return;const r=wrap.getBoundingClientRect(),cx=r.width/2,cy=r.height/2,next=Math.max(.08,Math.min(8,scale*factor));const ratio=next/scale;tx=cx-(cx-tx)*ratio;ty=cy-(cy-ty)*ratio;scale=next;update();}
+document.querySelector('#zoomIn').onclick=()=>zoomAtCenter(1.2);
+document.querySelector('#zoomOut').onclick=()=>zoomAtCenter(1/1.2);
+document.querySelector('#reset').onclick=fit;
+
+function rulerPointFromEvent(e){const r=plan.getBoundingClientRect();return{x:(e.clientX-r.left)/scale,y:(e.clientY-r.top)/scale};}
+function snapMeasurementPoint(anchor,p){const dx=p.x-anchor.x,dy=p.y-anchor.y,len=Math.hypot(dx,dy);if(len<.01)return{x:anchor.x,y:anchor.y};const step=Math.PI/18,angle=Math.atan2(dy,dx),snapped=Math.round(angle/step)*step;return{x:anchor.x+Math.cos(snapped)*len,y:anchor.y+Math.sin(snapped)*len};}
+function finishMeasurementEdit(){if(!measurementEdit)return;measurementEdit=null;renderMeasurements();persistLayouts();}
+wrap.addEventListener('pointerdown',e=>{if(sharedRole==='viewer')return;if(plan.style.display==='none')return;if(rulerMode){const p=rulerPointFromEvent(e);let nearest=null,nearestD=15/scale;for(const m of measurements){for(const endpoint of [1,2]){const x=m['x'+endpoint],y=m['y'+endpoint],d=Math.hypot(p.x-x,p.y-y);if(d<nearestD){nearest={id:m.id,endpoint};nearestD=d;}}}if(nearest){const m=measurements.find(x=>x.id===nearest.id);measurementEdit={...nearest,original:{x1:m.x1,y1:m.y1,x2:m.x2,y2:m.y2}};measurementStart=null;}else{measurementEdit=null;measurementStart=p;measurementPreview={x1:p.x,y1:p.y,x2:p.x,y2:p.y};}wrap.setPointerCapture(e.pointerId);renderMeasurements();e.preventDefault();return;}if(cropMode){e.preventDefault();cropStart={x:e.clientX,y:e.clientY};cropRect={x:e.clientX,y:e.clientY,w:0,h:0};const sr=stage.getBoundingClientRect();cropSelection.style.left=(cropStart.x-sr.left)+'px';cropSelection.style.top=(cropStart.y-sr.top)+'px';cropSelection.style.width='0px';cropSelection.style.height='0px';cropSelection.dataset.size='Drag to select';cropSelection.style.display='block';wrap.setPointerCapture(e.pointerId);return;}if(calMode){const r=plan.getBoundingClientRect();const p={x:(e.clientX-r.left)/scale,y:(e.clientY-r.top)/scale};points.push(p);renderCalibrationMarkers();document.querySelector('#calStatus').textContent=points.length===1?'Point 1 marked. Choose the second point.':'Points 1 and 2 marked. Enter their real-world distance.';if(points.length===2){calMode=false;document.querySelector('#calPanel').classList.remove('hidden');document.querySelector('#calibrate').disabled=false;}return}});
+wrap.addEventListener('pointermove',e=>{if(rulerMode&&measurementEdit){const m=measurements.find(x=>x.id===measurementEdit.id);if(!m)return;const p=rulerPointFromEvent(e),anchor=measurementEdit.endpoint===1?{x:m.x2,y:m.y2}:{x:m.x1,y:m.y1},q=snapMeasurementPoint(anchor,p);m['x'+measurementEdit.endpoint]=q.x;m['y'+measurementEdit.endpoint]=q.y;renderMeasurements();return;}if(rulerMode&&measurementStart){const p=rulerPointFromEvent(e),q=snapMeasurementPoint(measurementStart,p);measurementPreview={x1:measurementStart.x,y1:measurementStart.y,x2:q.x,y2:q.y};renderMeasurements();return;}if(cropMode&&cropStart){const x=Math.min(cropStart.x,e.clientX),y=Math.min(cropStart.y,e.clientY),w=Math.abs(e.clientX-cropStart.x),h=Math.abs(e.clientY-cropStart.y),sr=stage.getBoundingClientRect();cropRect={x,y,w,h};cropSelection.style.left=(x-sr.left)+'px';cropSelection.style.top=(y-sr.top)+'px';cropSelection.style.width=w+'px';cropSelection.style.height=h+'px';cropSelection.dataset.size=Math.round(w/scale)+' × '+Math.round(h/scale)+' px';return;}});
+wrap.addEventListener('pointerup',e=>{if(rulerMode&&measurementEdit){finishMeasurementEdit();return;}if(rulerMode&&measurementStart){const p=rulerPointFromEvent(e),q=snapMeasurementPoint(measurementStart,p);if(Math.hypot(q.x-measurementStart.x,q.y-measurementStart.y)>3)measurements.push({id:nextMeasurementId++,x1:measurementStart.x,y1:measurementStart.y,x2:q.x,y2:q.y});measurementStart=null;measurementPreview=null;renderMeasurements();persistLayouts();return;}if(cropMode&&cropStart){cropStart=null;finishCrop();return;}drag=null;});
+wrap.addEventListener('pointercancel',()=>{if(measurementEdit)finishMeasurementEdit();measurementStart=null;measurementPreview=null;drag=null;});
+function makePanelSections(){const aside=document.querySelector('.side'),heads=[...aside.querySelectorAll(':scope > h2')],sections=[];heads.forEach(h=>{const d=document.createElement('details');d.className='panel-section';d.open=true;const s=document.createElement('summary');s.textContent=h.textContent;d.append(s);let n=h.nextElementSibling;while(n&&n.tagName!=='H2'){const next=n.nextElementSibling;d.append(n);n=next;}h.remove();sections.push({title:s.textContent,el:d});});const order=['Getting started','Architectural features','Furniture library','Saved layouts','Scale calibration'];sections.sort((a,b)=>order.indexOf(a.title)-order.indexOf(b.title));sections.forEach(x=>aside.append(x.el));}
+setActiveLayer('furniture');
+loadPersistentPlan();
+makePanelSections();
+document.querySelector('#toggleControls').addEventListener('click',()=>{const main=document.querySelector('main'),hidden=main.classList.toggle('controls-hidden'),b=document.querySelector('#toggleControls');b.textContent=hidden?'Show controls':'Hide controls';b.setAttribute('aria-expanded',String(!hidden));if(plan.naturalWidth)fit();});
+document.querySelector('#calibrate').onclick=()=>{setRulerMode(false);points=[];renderCalibrationMarkers();calMode=true;document.querySelector('#calPanel').classList.add('hidden');document.querySelector('#calStatus').textContent='Tap the first endpoint of a known dimension on the plan.';};
+document.querySelector('#saveScale').onclick=()=>{const d=Number(document.querySelector('#distance').value);if(points.length!==2||!(d>0)){document.querySelector('#calStatus').textContent='Enter a distance greater than zero.';return}const px=Math.hypot(points[1].x-points[0].x,points[1].y-points[0].y);savedScale=d/px;document.querySelector('#rulerMode').disabled=false;renderMeasurements();try{localStorage.setItem('condoPlannerAuthTestScale',JSON.stringify({w:plan.naturalWidth,h:plan.naturalHeight,feetPerPixel:savedScale}))}catch(e){}points=[];renderCalibrationMarkers();renderFurniture();persistLayouts();document.querySelector('#calStatus').textContent='Scale saved: '+savedScale.toFixed(4)+' feet per image pixel. This is ready for the furniture-measurement tools.';document.querySelector('#calPanel').classList.add('hidden');update()};
+</script>
+</body></html>
