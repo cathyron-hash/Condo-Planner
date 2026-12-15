@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Condo Planner — Reset passwords</title>
+<style>
+:root{color-scheme:light;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+body{margin:0;background:#f4f5f7;color:#20242a;min-height:100vh;display:grid;place-items:center;padding:24px;box-sizing:border-box}
+main{width:min(100%,460px);background:white;border:1px solid #e1e4e8;border-radius:16px;padding:28px;box-sizing:border-box;box-shadow:0 8px 28px #17202a12}
+h1{font-size:1.45rem;margin:0 0 8px}p{color:#59616b;line-height:1.5}
+fieldset{border:0;padding:0;margin:22px 0}legend{font-weight:650;margin-bottom:12px}
+label{display:block;font-size:.92rem;font-weight:600;margin:12px 0 6px}
+input{width:100%;box-sizing:border-box;padding:12px;border:1px solid #b8c0ca;border-radius:8px;font:inherit}
+button{width:100%;padding:13px;border:0;border-radius:9px;background:#2457a6;color:white;font:inherit;font-weight:650;margin-top:14px}
+button:disabled{opacity:.55}
+#status{margin-top:16px;white-space:pre-wrap}
+.small{font-size:.86rem}
+</style>
+</head>
+<body>
+<main>
+<h1>Set new Condo Planner passwords</h1>
+<p>Choose a new password for each account. Use at least 12 characters. Your passwords are sent securely to the authentication service and are never displayed to the assistant.</p>
+<form id="resetForm" autocomplete="off">
+<fieldset>
+<legend>Ron — editor account</legend>
+<label for="ronPass">New password</label><input id="ronPass" type="password" minlength="12" maxlength="128" required autocomplete="new-password">
+<label for="ronConfirm">Confirm password</label><input id="ronConfirm" type="password" minlength="12" maxlength="128" required autocomplete="new-password">
+</fieldset>
+<fieldset>
+<legend>Cathy — viewer account</legend>
+<label for="cathyPass">New password</label><input id="cathyPass" type="password" minlength="12" maxlength="128" required autocomplete="new-password">
+<label for="cathyConfirm">Confirm password</label><input id="cathyConfirm" type="password" minlength="12" maxlength="128" required autocomplete="new-password">
+</fieldset>
+<button id="submitBtn" type="submit">Reset both passwords</button>
+</form>
+<p id="status" role="status" aria-live="polite"></p>
+<p class="small">This is a one-time link. Once used, it cannot be used again.</p>
+</main>
+<script>
+(() => {
+const API = "https://condo-planner-auth-test.cathyron.workers.dev";
+const token = location.hash.slice(1);
+history.replaceState(null, "", location.pathname);
+const form = document.getElementById("resetForm");
+const button = document.getElementById("submitBtn");
+const status = document.getElementById("status");
+if (!token) {
+  form.hidden = true;
+  status.textContent = "This reset link is missing its one-time authorization. Please request a new link.";
+  return;
+}
+form.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const rp = document.getElementById("ronPass").value;
+  const rc = document.getElementById("ronConfirm").value;
+  const cp = document.getElementById("cathyPass").value;
+  const cc = document.getElementById("cathyConfirm").value;
+  if (rp !== rc || cp !== cc) { status.textContent = "The confirmation fields do not match."; return; }
+  if (rp.length < 12 || cp.length < 12) { status.textContent = "Each password must be at least 12 characters."; return; }
+  button.disabled = true;
+  status.textContent = "Securing both accounts…";
+  try {
+    const response = await fetch(API + "/api/auth/reset-passwords", {
+      method: "POST",
+      headers: {"Content-Type":"application/json"},
+      body: JSON.stringify({token, accounts:[{username:"ron",password:rp},{username:"cathy",password:cp}]})
+    });
+    const result = await response.json();
+    if (!response.ok || !result.ok) throw new Error(result.error || "The reset could not be completed.");
+    form.reset();
+    form.hidden = true;
+    status.textContent = "Both passwords have been reset and existing sessions revoked. You can now sign in with the new passwords.";
+  } catch (error) {
+    status.textContent = error.message || "The reset could not be completed. Please request a new link.";
+    button.disabled = false;
+  }
+});
+})();
+</script>
+</body>
+</html>
