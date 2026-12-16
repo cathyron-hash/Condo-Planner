@@ -41,12 +41,21 @@ hr{border:0;border-top:1px solid #eceae4;margin:16px 0}.field{display:flex;flex-
 #selectedTools button{font-size:12px;padding:7px 9px}.dimension-fields{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:9px}.dimension-fields label{font-size:11px;color:#62685e}.dimension-fields input{width:100%;padding:8px;border:1px solid #deded5;border-radius:7px;margin-top:4px}.measure-note{font-size:11px;color:#7b8177;margin-top:5px}
 @media(max-width:850px){.side{order:2}}
 
-.shared-panel{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 16px;background:#f5f5ef;border-bottom:1px solid #deded5;font:13px system-ui;color:#42483f}
-.shared-title{font-weight:700;margin-right:6px}
-.shared-panel input{min-width:190px;max-width:280px;padding:8px 10px;border:1px solid #c9cbbf;border-radius:7px}
-.shared-panel button{padding:8px 12px;border:1px solid #b9bcae;border-radius:7px;background:#fff;color:#343a32;font-weight:600}
+.shared-panel{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 16px;background:#f5f5ef;border-bottom:1px solid #deded5;font:13px system-ui;color:#42483f}
+.shared-title{font-weight:700;margin-right:4px;white-space:nowrap}
+.auth-form{display:flex;align-items:center;gap:8px;flex:1 1 520px;flex-wrap:wrap}
+.shared-panel input{min-width:150px;max-width:220px;padding:8px 10px;border:1px solid #c9cbbf;border-radius:7px}
+.shared-panel button{padding:8px 12px;border:1px solid #b9bcae;border-radius:7px;background:#fff;color:#343a32;font-weight:600;white-space:nowrap}
 .shared-panel button:disabled{opacity:.45}
-#sharedStatus{flex-basis:100%;color:#62685e}
+.remember-label{display:inline-flex;align-items:center;gap:5px;font-size:12px;white-space:nowrap}
+.remember-label input{min-width:0;margin:0}
+.session-badge{display:none;padding:7px 10px;border-radius:20px;background:#e8eee5;color:#425b42;font-weight:650;white-space:nowrap}
+.session-actions{display:none;align-items:center;gap:8px;flex-wrap:wrap}
+body.authenticated #sharedLoginForm{display:none}
+body.authenticated #sessionBadge,body.authenticated .session-actions{display:flex}
+body:not(.authenticated) #sharedLogout,body:not(.authenticated) #sharedSave,body:not(.authenticated) #sharedReload{display:none}
+#sharedStatus{flex-basis:100%;color:#62685e;font-size:12px;padding-left:2px}
+@media(max-width:700px){.shared-panel{align-items:stretch;padding:10px;gap:8px}.shared-title{flex-basis:100%}.auth-form{flex-basis:100%}.auth-form input{flex:1 1 130px;min-width:0}.session-actions{flex:1 1 100%}#sharedStatus{flex-basis:100%}}
 body.viewer-mode main{grid-template-columns:minmax(0,1fr)}
 body.viewer-mode .side{display:none}
 body.viewer-mode .toolbar>*:not(#zoomIn):not(#zoomOut):not(#fit):not(#reset){display:none!important}
@@ -59,16 +68,19 @@ body.viewer-mode #sharedSave,body.viewer-mode #sharedLoginForm{display:none!impo
 <header><div><div class="brand">Condo Planner</div><div class="sub">Elgin House · Plan C · working prototype</div></div><span class="pill" id="appVersion">AUTH TEST · READ ONLY</span></header>
 <section id="sharedPanel" class="shared-panel">
  <div class="shared-title">Shared condo plan</div>
- <form id="sharedLoginForm" style="display:contents">
+ <form id="sharedLoginForm" class="auth-form">
  <input id="sharedUsername" name="username" type="text" autocomplete="username" placeholder="Username" aria-label="Username" required>
  <input id="sharedPassword" name="password" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password" required>
- <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;white-space:nowrap"><input id="rememberCode" type="checkbox"> Remember me</label>
+ <label class="remember-label"><input id="rememberCode" type="checkbox"> Remember me</label>
  <button id="sharedConnect" type="submit">Sign in</button>
  </form>
- <button id="sharedLogout" type="button" disabled>Sign out</button>
- <button id="sharedSave" type="button" disabled>Save shared plan</button>
- <button id="sharedReload" type="button" disabled>Reload shared plan</button>
- <span id="sharedStatus" role="status">AUTHENTICATION TEST PAGE · Local planner storage is isolated; shared-plan saving is disabled.</span>
+ <span id="sessionBadge" class="session-badge" aria-live="polite"></span>
+ <div class="session-actions">
+  <button id="sharedSave" type="button" disabled>Save shared plan</button>
+  <button id="sharedReload" type="button" disabled>Reload shared plan</button>
+  <button id="sharedLogout" type="button" disabled>Sign out</button>
+ </div>
+ <span id="sharedStatus" role="status">Sign in to open the shared condo plan.</span>
 </section>
 <main>
 <section class="workspace">
@@ -149,6 +161,7 @@ function clearPlannerWorkspace(){
 }
 function setSharedDisconnected(message){
  document.body.classList.remove('authenticated');clearPlannerWorkspace();
+ document.querySelector('#sessionBadge').textContent='';
  sharedRole=null;sharedToken=null;sharedUser=null;sharedEtag=null;
  document.body.classList.remove('viewer-mode');
  document.querySelector('#sharedSave').disabled=true;
@@ -163,6 +176,7 @@ function setSharedDisconnected(message){
 function setSharedConnected(user){
  if(!user||!['editor','viewer'].includes(user.role)){setSharedDisconnected('This account does not have a planner role.');return;}
  sharedUser=user;sharedRole=user.role;document.body.classList.add('authenticated');
+ document.querySelector('#sessionBadge').textContent='Signed in as '+(user.username||'user')+' · '+(sharedRole==='viewer'?'Viewer':'Editor');
  document.body.classList.toggle('viewer-mode',sharedRole==='viewer');
  if(sharedRole==='viewer'){dragFurniture=null;dragFeature=null;selectedFurniture=null;selectedFeature=null;furnitureLayer.style.pointerEvents='none';architectureLayer.style.pointerEvents='none';selectFurnitureUI();selectFeatureUI();}
  else {furnitureLayer.style.pointerEvents=activeLayer==='furniture'?'auto':'none';architectureLayer.style.pointerEvents=activeLayer==='architecture'?'auto':'none';}
