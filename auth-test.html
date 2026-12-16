@@ -322,7 +322,7 @@ function restoreBackupData(data){
   plan.onload=()=>{
    plan.style.display='block';empty.classList.add('hidden');enable();selectedFurniture=null;points=[];nextFurnitureId=Math.max(1,...layouts.flatMap(l=>(l.items||[]).map(x=>Number(x.id)+1)));
    try{localStorage.removeItem('condoPlannerAuthTestCrop');localStorage.setItem('condoPlannerAuthTestScale',JSON.stringify({w:plan.naturalWidth,h:plan.naturalHeight,feetPerPixel:savedScale}));}catch(e){}
-   renderLayoutControls();updateDrawing();renderCalibrationMarkers();renderArchitecturalFeatures();renderFurniture();persistLayouts();savePersistentPlan();fit();
+   renderLayoutControls();updateDrawing();renderCalibrationMarkers();renderArchitecturalFeatures();renderFurniture();persistLayouts();savePersistentPlan();fit();setPlanSetupMode(false);
    document.querySelector('#undoCrop').disabled=true;document.querySelector('#backupStatus').textContent='Backup restored successfully, including the floor plan and all saved layouts.';
   };
   plan.src=data.plan.dataUrl;
