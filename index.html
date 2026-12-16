@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#f5f3ee"><title>Condo Planner · Elgin House</title>
+<meta name="theme-color" content="#f5f3ee"><title>Condo Planner · Authentication Test</title>
 <style>
 :root{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#242923;background:#f5f3ee;font-synthesis:none}
 *{box-sizing:border-box}body{margin:0;min-height:100vh}button,input{font:inherit}
@@ -51,21 +51,24 @@ body.viewer-mode main{grid-template-columns:minmax(0,1fr)}
 body.viewer-mode .side{display:none}
 body.viewer-mode .toolbar>*:not(#zoomIn):not(#zoomOut):not(#fit):not(#reset){display:none!important}
 body.viewer-mode #stageWrap{pointer-events:none}
+body.viewer-mode #furnitureLayer,body.viewer-mode #architectureLayer{pointer-events:none!important}
 body.viewer-mode #sharedSave,body.viewer-mode #sharedLoginForm{display:none!important}
 </style>
 </head>
 <body>
-<header><div><div class="brand">Condo Planner</div><div class="sub">Elgin House · Plan C · working prototype</div></div><span class="pill" id="appVersion">Build 12.12.2.8</span></header>
+<header><div><div class="brand">Condo Planner</div><div class="sub">Elgin House · Plan C · working prototype</div></div><span class="pill" id="appVersion">Build 12.12.2.9</span></header>
 <section id="sharedPanel" class="shared-panel">
  <div class="shared-title">Shared condo plan</div>
  <form id="sharedLoginForm" style="display:contents">
- <input id="sharedCode" name="password" type="password" autocomplete="off" placeholder="Enter your private access code" aria-label="Private access code">
+ <input id="sharedUsername" name="username" type="text" autocomplete="username" placeholder="Username" aria-label="Username" required>
+ <input id="sharedPassword" name="password" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password" required>
  <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;white-space:nowrap"><input id="rememberCode" type="checkbox"> Remember me</label>
- <button id="sharedConnect" type="submit">Connect</button>
+ <button id="sharedConnect" type="submit">Sign in</button>
  </form>
+ <button id="sharedLogout" type="button" disabled>Sign out</button>
  <button id="sharedSave" type="button" disabled>Save shared plan</button>
  <button id="sharedReload" type="button" disabled>Reload shared plan</button>
- <span id="sharedStatus" role="status">Not connected · Your device's local plan remains unchanged.</span>
+ <span id="sharedStatus" role="status">Sign in to access the shared condo plan.</span>
 </section>
 <main>
 <section class="workspace">
@@ -131,11 +134,117 @@ let architecturalFeatures=[],selectedFeature=null,dragFeature=null,nextFeatureId
 let layouts=[],activeLayoutId=null,layoutCounter=1;
 let cropMode=false,cropStart=null,cropRect=null,originalImageUrl=null,preCropState=null;
 const layoutStoreKey='condoPlannerLayouts';
-let sharedRole=null,sharedCode=null,sharedEtag=null;
-const sharedApi='https://flat-lake-5fa4.cathyron.workers.dev/api/plan';
+const authReadOnly=false;
+let sharedRole=null,sharedToken=null,sharedEtag=null,sharedUser=null;
+const authApi='https://flat-lake-5fa4.cathyron.workers.dev';
+const sharedApi=authApi+'/api/plan';
+const sharedTokenKey='condoPlannerSessionToken';
+function storedSessionToken(){return localStorage.getItem(sharedTokenKey)||sessionStorage.getItem(sharedTokenKey)||null;}
+function clearStoredSession(){localStorage.removeItem(sharedTokenKey);sessionStorage.removeItem(sharedTokenKey);}
+function storeSessionToken(token,remember){clearStoredSession();(remember?localStorage:sessionStorage).setItem(sharedTokenKey,token);}
+function setSharedDisconnected(message){
+ sharedRole=null;sharedToken=null;sharedUser=null;sharedEtag=null;
+ document.body.classList.remove('viewer-mode');
+ document.querySelector('#sharedSave').disabled=true;
+ document.querySelector('#sharedReload').disabled=true;
+ document.querySelector('#sharedLogout').disabled=true;
+ document.querySelector('#sharedUsername').disabled=false;
+ document.querySelector('#sharedPassword').disabled=false;
+ document.querySelector('#sharedConnect').disabled=false;
+ document.querySelector('#sharedConnect').textContent='Sign in';
+ document.querySelector('#sharedStatus').textContent=message||'Not connected. Your device\'s local plan remains unchanged.';
+}
+function setSharedConnected(user){
+ sharedUser=user;sharedRole=user.role;
+ document.body.classList.toggle('viewer-mode',sharedRole==='viewer');
+ if(sharedRole==='viewer'){dragFurniture=null;dragFeature=null;selectedFurniture=null;selectedFeature=null;furnitureLayer.style.pointerEvents='none';architectureLayer.style.pointerEvents='none';selectFurnitureUI();selectFeatureUI();}
+ else {furnitureLayer.style.pointerEvents=activeLayer==='furniture'?'auto':'none';architectureLayer.style.pointerEvents=activeLayer==='architecture'?'auto':'none';}
+ document.querySelector('#sharedSave').disabled=authReadOnly||sharedRole!=='editor';
+ document.querySelector('#sharedReload').disabled=false;
+ document.querySelector('#sharedLogout').disabled=false;
+ document.querySelector('#sharedUsername').disabled=true;
+ document.querySelector('#sharedPassword').value='';
+ document.querySelector('#sharedPassword').disabled=true;
+ document.querySelector('#sharedConnect').disabled=true;
+ document.querySelector('#sharedConnect').textContent='Signed in';
+}
+async function readJsonResponse(response,fallback){
+ let data={};try{data=await response.json();}catch(e){}
+ if(!response.ok){const error=new Error(data.error||fallback||'Request failed.');error.status=response.status;throw error;}
+ return data;
+}
+async function loadSharedPlan(){
+ const response=await fetch(sharedApi,{headers:{'Authorization':'Bearer '+sharedToken,'Accept':'application/json'},cache:'no-store'});
+ const data=await readJsonResponse(response,'Could not load the shared plan.');
+ sharedEtag=response.headers.get('ETag');
+ if(data.exists&&data.plan)return {loaded:true,role:data.role||sharedRole,plan:data.plan};
+ return {loaded:false,role:data.role||sharedRole,plan:null};
+}
+async function restoreSharedSession(){
+ const token=storedSessionToken();if(!token)return;
+ sharedToken=token;
+ try{
+  const response=await fetch(authApi+'/api/auth/me',{headers:{'Authorization':'Bearer '+token,'Accept':'application/json'},cache:'no-store'});
+  const me=await readJsonResponse(response,'Your session has expired. Please sign in again.');
+  setSharedConnected(me.user);
+  const result=await loadSharedPlan();
+  if(result.loaded){restoreBackupData(result.plan);document.querySelector('#sharedStatus').textContent='Welcome back, '+me.user.username+'. Shared plan loaded.';}
+  else document.querySelector('#sharedStatus').textContent='Welcome back, '+me.user.username+'. No shared plan has been published yet.';
+ }catch(e){clearStoredSession();setSharedDisconnected(e.status===401?'Your session has expired. Please sign in again.':'Could not restore your session: '+(e.message||String(e)));}
+}
 const planDbName='condoPlannerDB',planStoreName='floorPlan';
 function openPlanDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open(planDbName,1);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(planStoreName))req.result.createObjectStore(planStoreName);};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
 async function savePersistentPlan(){if(!plan.naturalWidth)return;try{const canvas=document.createElement('canvas');canvas.width=plan.naturalWidth;canvas.height=plan.naturalHeight;canvas.getContext('2d').drawImage(plan,0,0);const record={dataUrl:canvas.toDataURL('image/png'),width:plan.naturalWidth,height:plan.naturalHeight,savedAt:Date.now()};const db=await openPlanDB();await new Promise((resolve,reject)=>{const tx=db.transaction(planStoreName,'readwrite');tx.objectStore(planStoreName).put(record,'current');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});db.close();document.querySelector('#backupStatus').textContent='Floor plan is saved on this device.';}catch(e){document.querySelector('#backupStatus').textContent='Floor plan is loaded, but browser storage could not save it.';}}
+async function migrateOriginalLocalPlan(){
+ // One-way, non-destructive copy from the original local planner store into the isolated test store.
+ try{
+  const targetDb=await openPlanDB();
+  const targetRecord=await new Promise((resolve,reject)=>{
+   const tx=targetDb.transaction(planStoreName,'readonly');
+   const req=tx.objectStore(planStoreName).get('current');
+   req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+  });
+  targetDb.close();
+  if(!targetRecord){
+   const legacyDb=await new Promise((resolve,reject)=>{
+    const req=indexedDB.open('condoPlannerDB');
+    req.onsuccess=()=>resolve(req.result);
+    req.onerror=()=>reject(req.error);
+   });
+   let legacyRecord=null;
+   if(legacyDb.objectStoreNames.contains('floorPlan')){
+    legacyRecord=await new Promise((resolve,reject)=>{
+     const tx=legacyDb.transaction('floorPlan','readonly');
+     const req=tx.objectStore('floorPlan').get('current');
+     req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+    });
+   }
+   legacyDb.close();
+   if(legacyRecord&&legacyRecord.dataUrl){
+    const db=await openPlanDB();
+    await new Promise((resolve,reject)=>{
+     const tx=db.transaction(planStoreName,'readwrite');
+     tx.objectStore(planStoreName).put(legacyRecord,'current');
+     tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
+    });
+    db.close();
+   }
+  }
+ }catch(e){console.warn('Original floor-plan migration skipped',e);}
+ const copies=[
+  ['condoPlannerLayouts','condoPlannerLayouts'],
+  ['condoPlannerFurniture','condoPlannerFurniture'],
+  ['condoPlannerScale','condoPlannerScale']
+ ];
+ for(const [source,target] of copies){
+  try{
+   if(localStorage.getItem(target)===null){
+    const value=localStorage.getItem(source);
+    if(value!==null)localStorage.setItem(target,value);
+   }
+  }catch(e){console.warn('Original planner settings migration skipped',e);}
+ }
+}
 async function loadPersistentPlan(){try{const db=await openPlanDB();const record=await new Promise((resolve,reject)=>{const tx=db.transaction(planStoreName,'readonly');const req=tx.objectStore(planStoreName).get('current');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});db.close();if(record&&record.dataUrl){plan.onload=initializeLoadedPlan;plan.src=record.dataUrl;return true;}}catch(e){console.warn('Persistent floor plan unavailable',e);}return false;}
 function initializeLoadedPlan(){plan.style.display='block';empty.classList.add('hidden');enable();savedScale=null;updateDrawing();try{const stored=JSON.parse(localStorage.getItem('condoPlannerFurniture')||'null');if(stored&&stored.w===plan.naturalWidth&&stored.h===plan.naturalHeight){furniture=stored.items||[];furniture.forEach(x=>{const t=furnitureTypes[x.type];if(t){x.widthFt=x.widthFt||t.widthFt;x.depthFt=x.depthFt||t.depthFt;}});nextFurnitureId=Math.max(1,...furniture.map(x=>Number(x.id)+1));}const cal=JSON.parse(localStorage.getItem('condoPlannerScale')||'null');savedScale=cal&&cal.w===plan.naturalWidth&&cal.h===plan.naturalHeight?cal.feetPerPixel:null;initializeLayouts();document.querySelector('#rulerMode').disabled=!savedScale;renderArchitecturalFeatures();renderFurniture();renderMeasurements();}catch(e){document.querySelector('#furnStatus').textContent='Furniture could not be loaded: '+(e&&e.message?e.message:String(e));}document.querySelector('#calStatus').textContent='';points=[];renderCalibrationMarkers();renderMeasurements();fit();document.querySelector('#backupStatus').textContent='Your floor plan is saved on this device and will reopen automatically.';}
 
@@ -213,56 +322,70 @@ function restoreBackupData(data){
 }
 
 async function connectSharedPlan(){
- const code=document.querySelector('#sharedCode').value.trim();
- if(!code){document.querySelector('#sharedStatus').textContent='Enter your private access code first.';return;}
+ const username=document.querySelector('#sharedUsername').value.trim();
+ const password=document.querySelector('#sharedPassword').value;
+ if(!username||!password){document.querySelector('#sharedStatus').textContent='Enter your username and password first.';return;}
  const status=document.querySelector('#sharedStatus'),connect=document.querySelector('#sharedConnect');
- connect.disabled=true;status.textContent='Connecting securely…';
+ connect.disabled=true;status.textContent='Signing in securely…';
  try{
-  const response=await fetch(sharedApi,{headers:{'Authorization':'Bearer '+code,'Accept':'application/json'},cache:'no-store'});
-  const data=await response.json();if(!response.ok)throw new Error(data.error||'Connection failed.');
-  sharedCode=code;sharedRole=data.role;sharedEtag=response.headers.get('ETag');
-  sessionStorage.setItem('condoPlannerAccessCode',code);
-  document.body.classList.toggle('viewer-mode',sharedRole==='viewer');
-  document.querySelector('#sharedSave').disabled=sharedRole!=='editor';
-  document.querySelector('#sharedReload').disabled=false;
-  document.querySelector('#sharedCode').disabled=true;
-  connect.textContent='Connected';
-  if(data.exists&&data.plan){
-   restoreBackupData(data.plan);
-   status.textContent=sharedRole==='viewer'?'Connected as viewer. Shared plan loaded; editing is disabled.':'Connected as editor. Shared plan loaded. Remember to save shared changes.';
-  }else if(sharedRole==='editor')status.textContent='Connected as editor. No shared plan exists yet. Your current local plan is ready to publish.';
-  else status.textContent='Connected as viewer, but the shared plan has not been published yet.';
- }catch(e){status.textContent='Could not connect: '+(e.message||String(e));sharedCode=null;sharedRole=null;connect.disabled=false;}
+  const loginResponse=await fetch(authApi+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({username,password})});
+  const login=await readJsonResponse(loginResponse,'Sign-in failed.');
+  if(!login.token||!login.user)throw new Error('The sign-in response was incomplete.');
+  sharedToken=login.token;storeSessionToken(login.token,document.querySelector('#rememberCode').checked);
+  setSharedConnected(login.user);
+  const result=await loadSharedPlan();
+  if(result.loaded){
+   restoreBackupData(result.plan);
+   status.textContent=sharedRole==='viewer'?'Signed in as viewer. Shared plan loaded; editing is disabled.':'Signed in as editor. Shared plan loaded. Remember to save shared changes.';
+  }else if(sharedRole==='editor')status.textContent='Signed in as editor. No shared plan exists yet. Your current local plan is ready to publish.';
+  else status.textContent='Signed in as viewer, but the shared plan has not been published yet.';
+ }catch(e){
+  if(e.status===401||e.status===429){clearStoredSession();setSharedDisconnected(e.message||'Sign-in failed.');}
+  else if(sharedToken){clearStoredSession();setSharedDisconnected('Could not complete sign-in: '+(e.message||String(e)));}
+  else {connect.disabled=false;status.textContent='Could not sign in: '+(e.message||String(e));}
+ }
+}
+async function signOutSharedPlan(){
+ const token=sharedToken;
+ try{if(token)await fetch(authApi+'/api/auth/logout',{method:'POST',headers:{'Authorization':'Bearer '+token,'Accept':'application/json'}});}
+ catch(e){}
+ clearStoredSession();setSharedDisconnected('Signed out. Your device\'s local plan remains unchanged.');
 }
 async function saveSharedPlan(){
- if(sharedRole!=='editor'||!sharedCode)return;
+ if(authReadOnly){document.querySelector('#sharedStatus').textContent='Saving is disabled in this read-only authentication test page.';return;}
+ if(sharedRole!=='editor'||!sharedToken)return;
  const status=document.querySelector('#sharedStatus'),button=document.querySelector('#sharedSave');
  if(!plan.naturalWidth){status.textContent='Load a floor plan before saving.';return;}
  if(!confirm('Publish your current plan and layouts for Cathy to view?'))return;
  button.disabled=true;status.textContent='Saving shared plan…';
  try{
-  const backup=buildBackupData(),headers={'Authorization':'Bearer '+sharedCode,'Content-Type':'application/json'};
+  const backup=buildBackupData(),headers={'Authorization':'Bearer '+sharedToken,'Content-Type':'application/json'};
   if(sharedEtag)headers['If-Match']=sharedEtag;
   const response=await fetch(sharedApi,{method:'PUT',headers,body:JSON.stringify(backup)});
-  const data=await response.json();if(!response.ok)throw new Error(data.error||'Save failed.');
-  sharedEtag=response.headers.get('ETag');status.textContent='Shared plan saved successfully. Cathy can now connect and view it.';
- }catch(e){status.textContent='Could not save shared plan: '+(e.message||String(e));}
- finally{button.disabled=false;}
+  const data=await readJsonResponse(response,'Save failed.');
+  sharedEtag=response.headers.get('ETag');status.textContent='Shared plan saved successfully. Cathy can now sign in and view it.';
+ }catch(e){
+  if(e.status===401){clearStoredSession();setSharedDisconnected('Your session has expired. Please sign in again.');}
+  else status.textContent='Could not save shared plan: '+(e.message||String(e));
+ }finally{button.disabled=sharedRole!=='editor';}
 }
 async function reloadSharedPlan(){
- if(!sharedCode)return;
+ if(!sharedToken)return;
  const status=document.querySelector('#sharedStatus');status.textContent='Loading latest shared plan…';
  try{
-  const response=await fetch(sharedApi,{headers:{'Authorization':'Bearer '+sharedCode,'Accept':'application/json'},cache:'no-store'});
-  const data=await response.json();if(!response.ok)throw new Error(data.error||'Reload failed.');
-  sharedEtag=response.headers.get('ETag');
-  if(data.exists&&data.plan){restoreBackupData(data.plan);status.textContent='Latest shared plan loaded.';}
+  const result=await loadSharedPlan();
+  if(result.loaded){restoreBackupData(result.plan);status.textContent='Latest shared plan loaded.';}
   else status.textContent='No shared plan has been published yet.';
- }catch(e){status.textContent='Could not reload: '+(e.message||String(e));}
+ }catch(e){
+  if(e.status===401){clearStoredSession();setSharedDisconnected('Your session has expired. Please sign in again.');}
+  else status.textContent='Could not reload: '+(e.message||String(e));
+ }
 }
-document.querySelector('#sharedLoginForm').addEventListener('submit',e=>{e.preventDefault();document.querySelector('#sharedCode').autocomplete=document.querySelector('#rememberCode').checked?'current-password':'off';connectSharedPlan();});
+document.querySelector('#sharedLoginForm').addEventListener('submit',e=>{e.preventDefault();connectSharedPlan();});
+document.querySelector('#sharedLogout').addEventListener('click',signOutSharedPlan);
 document.querySelector('#sharedSave').addEventListener('click',saveSharedPlan);
 document.querySelector('#sharedReload').addEventListener('click',reloadSharedPlan);
+restoreSharedSession();
 
 document.querySelector('#exportBackup').addEventListener('click',exportBackup);
 document.querySelector('#restoreBackup').addEventListener('click',()=>document.querySelector('#backupFile').click());
@@ -282,7 +405,7 @@ function setActiveLayer(layer){rulerMode=false;measurementStart=null;measurement
  document.querySelector('#layerFurniture').addEventListener('click',()=>setActiveLayer('furniture'));document.querySelector('#layerArchitecture').addEventListener('click',()=>setActiveLayer('architecture'));
  function featureWidth(item){return savedScale?item.widthFt/savedScale:(item.type==='door'?90:120);}
 function selectFeatureUI(){const item=architecturalFeatures.find(x=>x.id===selectedFeature),panel=document.querySelector('#selectedFeatureTools');panel.classList.toggle('hidden',!item);if(item)document.querySelector('#featureWidth').value=item.widthFt;}
-function renderArchitecturalFeatures(){if(!plan.naturalWidth)return;architectureLayer.innerHTML='';architecturalFeatures.forEach(item=>{const w=featureWidth(item),g=document.createElementNS('http://www.w3.org/2000/svg','g');g.setAttribute('class','arch-feature'+(item.id===selectedFeature?' selected':''));g.dataset.id=item.id;g.setAttribute('transform','translate('+item.x+' '+item.y+') rotate('+item.rotation+')');if(item.type==='door'){const hit=document.createElementNS('http://www.w3.org/2000/svg','path');hit.setAttribute('d','M 0 0 L '+w+' 0 M '+w+' 0 A '+w+' '+w+' 0 0 1 0 '+w);hit.setAttribute('fill','none');hit.setAttribute('stroke','transparent');hit.setAttribute('stroke-width','40');hit.setAttribute('pointer-events','stroke');g.append(hit);const arc=document.createElementNS('http://www.w3.org/2000/svg','path');arc.setAttribute('class','feature-arc');arc.setAttribute('d','M '+w+' 0 A '+w+' '+w+' 0 0 1 0 '+w);const leaf=document.createElementNS('http://www.w3.org/2000/svg','line');leaf.setAttribute('class','feature-line');leaf.setAttribute('x1','0');leaf.setAttribute('y1','0');leaf.setAttribute('x2',w);leaf.setAttribute('y2','0');g.append(arc,leaf);}else{const hit=document.createElementNS('http://www.w3.org/2000/svg','line');hit.setAttribute('x1','0');hit.setAttribute('y1','0');hit.setAttribute('x2',w);hit.setAttribute('y2','0');hit.setAttribute('stroke','transparent');hit.setAttribute('stroke-width','40');hit.setAttribute('pointer-events','stroke');g.append(hit);[-5,5].forEach(y=>{const line=document.createElementNS('http://www.w3.org/2000/svg','line');line.setAttribute('class','feature-line');line.setAttribute('x1','0');line.setAttribute('y1',y);line.setAttribute('x2',w);line.setAttribute('y2',y);g.append(line);});}architectureLayer.append(g);g.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();selectedFeature=item.id;architectureLayer.querySelectorAll('.arch-feature').forEach(el=>el.classList.toggle('selected',Number(el.dataset.id)===selectedFeature));dragFeature={id:item.id,pointerId:e.pointerId,startX:e.clientX,startY:e.clientY,x:item.x,y:item.y};selectFeatureUI();});});selectFeatureUI();document.querySelector('#featureStatus').textContent=selectedFeature===null?'Doors and windows are stored separately from furniture and shared by all layouts.':'Selected: '+(architecturalFeatures.find(x=>x.id===selectedFeature)?.type==='door'?'Door':'Window')+'. Drag anywhere on the symbol to position; rotate below.';}
+function renderArchitecturalFeatures(){if(!plan.naturalWidth)return;architectureLayer.innerHTML='';architecturalFeatures.forEach(item=>{const w=featureWidth(item),g=document.createElementNS('http://www.w3.org/2000/svg','g');g.setAttribute('class','arch-feature'+(item.id===selectedFeature?' selected':''));g.dataset.id=item.id;g.setAttribute('transform','translate('+item.x+' '+item.y+') rotate('+item.rotation+')');if(item.type==='door'){const hit=document.createElementNS('http://www.w3.org/2000/svg','path');hit.setAttribute('d','M 0 0 L '+w+' 0 M '+w+' 0 A '+w+' '+w+' 0 0 1 0 '+w);hit.setAttribute('fill','none');hit.setAttribute('stroke','transparent');hit.setAttribute('stroke-width','40');hit.setAttribute('pointer-events','stroke');g.append(hit);const arc=document.createElementNS('http://www.w3.org/2000/svg','path');arc.setAttribute('class','feature-arc');arc.setAttribute('d','M '+w+' 0 A '+w+' '+w+' 0 0 1 0 '+w);const leaf=document.createElementNS('http://www.w3.org/2000/svg','line');leaf.setAttribute('class','feature-line');leaf.setAttribute('x1','0');leaf.setAttribute('y1','0');leaf.setAttribute('x2',w);leaf.setAttribute('y2','0');g.append(arc,leaf);}else{const hit=document.createElementNS('http://www.w3.org/2000/svg','line');hit.setAttribute('x1','0');hit.setAttribute('y1','0');hit.setAttribute('x2',w);hit.setAttribute('y2','0');hit.setAttribute('stroke','transparent');hit.setAttribute('stroke-width','40');hit.setAttribute('pointer-events','stroke');g.append(hit);[-5,5].forEach(y=>{const line=document.createElementNS('http://www.w3.org/2000/svg','line');line.setAttribute('class','feature-line');line.setAttribute('x1','0');line.setAttribute('y1',y);line.setAttribute('x2',w);line.setAttribute('y2',y);g.append(line);});}architectureLayer.append(g);g.addEventListener('pointerdown',e=>{if(sharedRole==='viewer')return;e.preventDefault();e.stopPropagation();selectedFeature=item.id;architectureLayer.querySelectorAll('.arch-feature').forEach(el=>el.classList.toggle('selected',Number(el.dataset.id)===selectedFeature));dragFeature={id:item.id,pointerId:e.pointerId,startX:e.clientX,startY:e.clientY,x:item.x,y:item.y};selectFeatureUI();});});selectFeatureUI();document.querySelector('#featureStatus').textContent=selectedFeature===null?'Doors and windows are stored separately from furniture and shared by all layouts.':'Selected: '+(architecturalFeatures.find(x=>x.id===selectedFeature)?.type==='door'?'Door':'Window')+'. Drag anywhere on the symbol to position; rotate below.';}
 if(!window.__archDragInstalled){window.__archDragInstalled=true;window.addEventListener('pointermove',e=>{if(!dragFeature||dragFeature.pointerId!==e.pointerId)return;const item=architecturalFeatures.find(x=>x.id===dragFeature.id);if(!item)return;e.preventDefault();item.x=dragFeature.x+(e.clientX-dragFeature.startX)/scale;item.y=dragFeature.y+(e.clientY-dragFeature.startY)/scale;const g=architectureLayer.querySelector('.arch-feature[data-id="'+item.id+'"]');if(g)g.setAttribute('transform','translate('+item.x+' '+item.y+') rotate('+item.rotation+')');},{passive:false});const finish=e=>{if(!dragFeature||dragFeature.pointerId!==e.pointerId)return;dragFeature=null;persistLayouts();};window.addEventListener('pointerup',finish);window.addEventListener('pointercancel',finish);}
 function itemSize(item){const t=furnitureTypes[item.type];return savedScale?{w:item.widthFt/savedScale,h:item.depthFt/savedScale}:{w:t.w,h:t.h}}
 function saveFurniture(){try{localStorage.setItem('condoPlannerFurniture',JSON.stringify({w:plan.naturalWidth,h:plan.naturalHeight,items:furniture}))}catch(e){}persistLayouts();}
@@ -351,7 +474,7 @@ function renderFurniture(){
   }
   furnitureLayer.append(g);
   g.addEventListener('pointerdown',e=>{
-   e.stopPropagation();selectedFurniture=item.id;
+   if(sharedRole==='viewer')return;e.stopPropagation();selectedFurniture=item.id;
    furnitureLayer.querySelectorAll('.furn').forEach(el=>{const chosen=Number(el.dataset.id)===selectedFurniture;el.classList.toggle('selected',chosen);const b=el.querySelector('.body');if(b){b.setAttribute('stroke',chosen?'#b16b35':'#687565');b.setAttribute('stroke-width',chosen?3:1.5);}});
    dragFurniture={id:item.id,startX:e.clientX,startY:e.clientY,x:item.x,y:item.y};selectFurnitureUI();g.setPointerCapture(e.pointerId);
   });
@@ -446,7 +569,7 @@ wrap.addEventListener('pointerup',e=>{if(rulerMode&&measurementEdit){finishMeasu
 wrap.addEventListener('pointercancel',()=>{if(measurementEdit)finishMeasurementEdit();measurementStart=null;measurementPreview=null;drag=null;});
 function makePanelSections(){const aside=document.querySelector('.side'),heads=[...aside.querySelectorAll(':scope > h2')],sections=[];heads.forEach(h=>{const d=document.createElement('details');d.className='panel-section';d.open=true;const s=document.createElement('summary');s.textContent=h.textContent;d.append(s);let n=h.nextElementSibling;while(n&&n.tagName!=='H2'){const next=n.nextElementSibling;d.append(n);n=next;}h.remove();sections.push({title:s.textContent,el:d});});const order=['Getting started','Architectural features','Furniture library','Saved layouts','Scale calibration'];sections.sort((a,b)=>order.indexOf(a.title)-order.indexOf(b.title));sections.forEach(x=>aside.append(x.el));}
 setActiveLayer('furniture');
-loadPersistentPlan();
+migrateOriginalLocalPlan().then(loadPersistentPlan);
 makePanelSections();
 document.querySelector('#toggleControls').addEventListener('click',()=>{const main=document.querySelector('main'),hidden=main.classList.toggle('controls-hidden'),b=document.querySelector('#toggleControls');b.textContent=hidden?'Show controls':'Hide controls';b.setAttribute('aria-expanded',String(!hidden));if(plan.naturalWidth)fit();});
 document.querySelector('#calibrate').onclick=()=>{setRulerMode(false);points=[];renderCalibrationMarkers();calMode=true;document.querySelector('#calPanel').classList.add('hidden');document.querySelector('#calStatus').textContent='Tap the first endpoint of a known dimension on the plan.';};
